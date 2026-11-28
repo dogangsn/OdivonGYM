@@ -9,6 +9,26 @@ import { UserProfile } from '../models/user-profile.model';
 import { ApiClient } from '../http/api-client';
 import { unwrapList } from './unwrap';
 
+export type GymRoleKey = 'manager' | 'reception' | 'trainer';
+export type GymPermissionAction = 'view' | 'create' | 'update' | 'delete';
+export type GymPermissionMap = Record<string, string[]>;
+
+export interface GymRoleView {
+  key: GymRoleKey;
+  id: string;
+  label: string;
+  permissions: GymPermissionMap;
+  defaults: GymPermissionMap;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface GymRolesResponse {
+  resources: { key: string; label: string }[];
+  actions: GymPermissionAction[];
+  roles: GymRoleView[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class GymApi {
   private readonly api = inject(ApiClient);
@@ -86,6 +106,16 @@ export class GymApi {
 
   createStaff(body: unknown) {
     return this.api.post<StaffMember>('/gym/staff', body).pipe(map((r) => r.data));
+  }
+
+  /** Salon personel rolleri ve izin matrisi (GET herkese değil: Patron ve Genel Müdür). */
+  listGymRoles() {
+    return this.api.get<GymRolesResponse>('/gym/roles').pipe(map((r) => r.data));
+  }
+
+  /** Yalnızca salon sahibi: bir rolün izin matrisini kaydeder. */
+  updateGymRole(key: GymRoleKey, permissions: GymPermissionMap) {
+    return this.api.patch<GymRoleView>(`/gym/roles/${key}`, { permissions }).pipe(map((r) => r.data));
   }
 
   updateStaff(id: string, body: unknown) {

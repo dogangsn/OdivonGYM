@@ -402,6 +402,7 @@
                 <!-- İşlemler -->
                 <td class="odv-td text-right">
                   <div class="flex items-center justify-end gap-1">
+                    @if (canManage(staff)) {
                     <button
                       type="button"
                       (click)="editStaff(staff)"
@@ -420,6 +421,7 @@
                       <mat-icon class="icon-size-4">mark_email_read</mat-icon>
                     </button>
 
+                    @if (!isSelf(staff)) {
                     <button
                       type="button"
                       (click)="toggleStatus(staff)"
@@ -439,6 +441,10 @@
                     >
                       <mat-icon class="icon-size-4">delete_outline</mat-icon>
                     </button>
+                    }
+                    } @else {
+                      <span class="text-[10px] font-bold text-slate-400 px-2" title="Salon sahibinin kaydını yalnızca salon sahibi düzenleyebilir">Kilitli</span>
+                    }
                   </div>
                 </td>
               </tr>
@@ -459,93 +465,7 @@
   <!-- SEKME 2: YETKİ & ROL MATRİSİ -->
   <!-- ========================================== -->
   @if (activeTab() === 'permissionMatrix') {
-    <div class="odv-card p-6 space-y-6">
-      <div>
-        <h3 class="text-base font-bold text-slate-900 dark:text-white m-0">Kurumsal Yetki & Modül Erişim Matrisi</h3>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-0">
-          Spor salonundaki her bir personel rolünün erişebildiği ve işlem yapabildiği ekranların detaylı dağılımı.
-        </p>
-      </div>
-
-      <div class="overflow-x-auto custom-scroll rounded-xl border border-slate-200/80 dark:border-slate-800">
-        <table class="w-full text-left text-xs border-collapse">
-          <thead>
-            <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs font-bold">
-              <th class="py-3 px-4 bg-slate-50 dark:bg-slate-800/60 w-2/5">Modül & İşlem Tanımı</th>
-              <th class="py-3 px-3 text-center bg-purple-50/70 dark:bg-purple-950/40 text-purple-900 dark:text-purple-300">
-                <div class="flex items-center justify-center gap-1.5">
-                  <mat-icon class="icon-size-4">workspace_premium</mat-icon>
-                  <span>Patron</span>
-                </div>
-              </th>
-              <th class="py-3 px-3 text-center bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-300">
-                <div class="flex items-center justify-center gap-1.5">
-                  <mat-icon class="icon-size-4">manage_accounts</mat-icon>
-                  <span>Genel Müdür</span>
-                </div>
-              </th>
-              <th class="py-3 px-3 text-center bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300">
-                <div class="flex items-center justify-center gap-1.5">
-                  <mat-icon class="icon-size-4">fitness_center</mat-icon>
-                  <span>Antrenör</span>
-                </div>
-              </th>
-              <th class="py-3 px-3 text-center bg-amber-50/70 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300">
-                <div class="flex items-center justify-center gap-1.5">
-                  <mat-icon class="icon-size-4">support_agent</mat-icon>
-                  <span>Resepsiyon</span>
-                </div>
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            @for (mod of matrixModules; track mod.module) {
-              <!-- Modül Başlık Satırı -->
-              <tr class="bg-slate-100/70 dark:bg-slate-800/70 font-bold text-slate-800 dark:text-slate-200 text-[11px] uppercase tracking-wider">
-                <td colspan="5" class="py-2.5 px-4 text-indigo-950 dark:text-indigo-300 font-black">
-                  {{ mod.module }}
-                </td>
-              </tr>
-              @for (item of mod.items; track item.name) {
-                <tr class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
-                  <td class="py-2.5 px-4 font-medium text-slate-700 dark:text-slate-300">
-                    {{ item.name }}
-                  </td>
-                  <td class="py-2.5 px-3 text-center">
-                    @if (item.owner) {
-                      <mat-icon class="text-purple-600 dark:text-purple-400 icon-size-4.5 inline-block">check_circle</mat-icon>
-                    } @else {
-                      <mat-icon class="text-slate-300 dark:text-slate-600 icon-size-4.5 inline-block">remove_circle_outline</mat-icon>
-                    }
-                  </td>
-                  <td class="py-2.5 px-3 text-center">
-                    @if (item.admin) {
-                      <mat-icon class="text-indigo-600 dark:text-indigo-400 icon-size-4.5 inline-block">check_circle</mat-icon>
-                    } @else {
-                      <mat-icon class="text-slate-300 dark:text-slate-600 icon-size-4.5 inline-block">remove_circle_outline</mat-icon>
-                    }
-                  </td>
-                  <td class="py-2.5 px-3 text-center">
-                    @if (item.trainer) {
-                      <mat-icon class="text-emerald-600 dark:text-emerald-400 icon-size-4.5 inline-block">check_circle</mat-icon>
-                    } @else {
-                      <mat-icon class="text-slate-300 dark:text-slate-600 icon-size-4.5 inline-block">remove_circle_outline</mat-icon>
-                    }
-                  </td>
-                  <td class="py-2.5 px-3 text-center">
-                    @if (item.receptionist) {
-                      <mat-icon class="text-amber-600 dark:text-amber-400 icon-size-4.5 inline-block">check_circle</mat-icon>
-                    } @else {
-                      <mat-icon class="text-slate-300 dark:text-slate-600 icon-size-4.5 inline-block">remove_circle_outline</mat-icon>
-                    }
-                  </td>
-                </tr>
-              }
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <app-staff-role-matrix />
   }
 
   <!-- ========================================== -->
@@ -946,7 +866,9 @@
                 <button
                   type="button"
                   (click)="onRoleChange(r.role)"
-                  class="p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3"
+                  [disabled]="!!roleLockReason(r.role)"
+                  [attr.title]="roleLockReason(r.role)"
+                  class="p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed"
                   [class]="formData.role === r.role
                     ? 'border-indigo-600 bg-indigo-50/80 dark:bg-indigo-950/50 ring-2 ring-indigo-500/30 text-indigo-950 dark:text-indigo-200 font-bold shadow-2xs'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'"
@@ -964,6 +886,12 @@
                 </button>
               }
             </div>
+            @if (isSelf(editingStaff())) {
+              <p class="mt-2 mb-0 text-[11px] text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                <mat-icon class="icon-size-3.5">lock</mat-icon>
+                Kendi rolünüzü değiştiremezsiniz; bunu başka bir yetkili yapmalı.
+              </p>
+            }
           </div>
 
           <!-- Ad Soyad & Unvan -->

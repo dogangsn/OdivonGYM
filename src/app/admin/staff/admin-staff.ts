@@ -23,6 +23,8 @@ import { DEFAULT_DISCIPLINES_PRESETS } from '../../core/models/sports-discipline
 import { GymBranch } from '../../core/models/gym-branch.model';
 
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { AuthService } from '../../core/auth/auth.service';
+import { StaffRoleMatrix } from './role-matrix/staff-role-matrix';
 
 type ActiveTab = 'staffList' | 'permissionMatrix' | 'roleSimulator' | 'payroll';
 
@@ -31,7 +33,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 @Component({
   selector: 'app-admin-staff',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, MatTooltipModule, MatMenuModule, TranslocoPipe, PageHeader],
+  imports: [CommonModule, FormsModule, MatIconModule, MatTooltipModule, MatMenuModule, TranslocoPipe, PageHeader, StaffRoleMatrix],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-staff.html',
   styleUrl: './admin-staff.scss',
@@ -47,6 +49,10 @@ export class AdminStaff {
   protected readonly features = FEATURES;
   protected readonly branchContext = inject(BranchContextService);
   private readonly disciplinesService = inject(AdminDisciplinesService);
+  private readonly auth = inject(AuthService);
+
+  /** Oturumun gerçek rolü (rol simülasyonu değil): sunucu kuralları da buna göre işler. */
+  readonly actorIsOwner = computed(() => this.auth.profile()?.role === 'owner');
 
   protected readonly money = formatMoney;
 
@@ -256,59 +262,30 @@ export class AdminStaff {
     });
   });
 
-  // Permission Matrix Modules Definition
-  readonly matrixModules = [
-    {
-      module: 'Üye & Müşteri Yönetimi',
-      items: [
-        { name: 'Üye Listesini İnceleme', owner: true, admin: true, trainer: true, receptionist: true },
-        { name: 'Yeni Üye Kaydı Oluşturma', owner: true, admin: true, trainer: false, receptionist: true },
-        { name: 'Üye Paket/Profil Düzenleme', owner: true, admin: true, trainer: false, receptionist: true },
-        { name: 'Üye Silme / İptal Etme', owner: true, admin: true, trainer: false, receptionist: false },
-      ],
-    },
-    {
-      module: 'Antrenman, Ölçüm & Eğitim Sihirbazı',
-      items: [
-        { name: 'Eğitim Sihirbazı (Workout Planner)', owner: true, admin: true, trainer: true, receptionist: false },
-        { name: 'Sporcuya Özel Program Atama', owner: true, admin: true, trainer: true, receptionist: false },
-        { name: 'Vücut Ölçümleri & Analiz Kaydı', owner: true, admin: true, trainer: true, receptionist: false },
-        { name: 'Egzersiz & Ekipman Tanımlama', owner: true, admin: true, trainer: true, receptionist: false },
-      ],
-    },
-    {
-      module: 'Turnike & Geçiş Kontrol',
-      items: [
-        { name: 'Turnike Canlı Geçiş Monitörü', owner: true, admin: true, trainer: true, receptionist: true },
-        { name: 'Manuel Kapı/Turnike Tetikleme', owner: true, admin: true, trainer: false, receptionist: true },
-        { name: 'Geçiş İzni Engelleme / Blokaj', owner: true, admin: true, trainer: false, receptionist: true },
-      ],
-    },
-    {
-      module: 'Kasa, Satış & Ön Muhasebe',
-      items: [
-        { name: 'Market & Vitamin Bar Satışı', owner: true, admin: true, trainer: false, receptionist: true },
-        { name: 'Kasa Gelir & Gider Raporları', owner: true, admin: true, trainer: false, receptionist: false },
-        { name: 'Tedarikçi & Cari Borç Yönetimi', owner: true, admin: true, trainer: false, receptionist: false },
-        { name: 'Paket & Fiyatlandırma Değiştirme', owner: true, admin: true, trainer: false, receptionist: false },
-      ],
-    },
-    {
-      module: 'Uyumsoft E-Fatura & Mali Entegrasyon',
-      items: [
-        { name: 'E-Arşiv & E-Fatura Kesme', owner: true, admin: true, trainer: false, receptionist: false },
-        { name: 'Uyumsoft API & VKN Yapılandırma', owner: true, admin: false, trainer: false, receptionist: false },
-      ],
-    },
-    {
-      module: 'Sistem, Personel & Şube Ayarları',
-      items: [
-        { name: 'Personel Ekleme & Yetkilendirme', owner: true, admin: true, trainer: false, receptionist: false },
-        { name: 'Yeni Şube Açma & Yapılandırma', owner: true, admin: false, trainer: false, receptionist: false },
-        { name: 'Salon Kurumsal Bilgileri', owner: true, admin: true, trainer: false, receptionist: false },
-      ],
-    },
-  ];
+  /** Bu personel kaydı oturumu açan kişinin kendisi mi? */
+  isSelf(staff: StaffMember | null): boolean {
+    const me = this.auth.profile();
+    if (!staff || !me) return false;
+    if (staff.userId) return staff.userId === me.uid;
+    return !!staff.email && staff.email.toLowerCase() === (me.email || '').toLowerCase();
+  }
+
+  /** Salon sahibinin kaydına yalnızca salon sahibi dokunabilir (MainApi aynı kuralı uygular). */
+  canManage(staff: StaffMember): boolean {
+    return this.actorIsOwner() || staff.role !== 'owner';
+  }
+
+  /** Rol seçicide bir seçenek kilitliyse nedeni; değilse null. */
+  roleLockReason(role: UserRole): string | null {
+    const editing = this.editingStaff();
+    if (editing && this.isSelf(editing) && role !== editing.role) {
+      return 'Kendi rolünüzü değiştiremezsiniz. Bunu başka bir yetkili yapmalı.';
+    }
+    if (role === 'owner' && !this.actorIsOwner() && editing?.role !== 'owner') {
+      return 'Patron rolünü yalnızca salon sahibi verebilir.';
+    }
+    return null;
+  }
 
   generateRandomPassword(): void {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*';
@@ -420,6 +397,7 @@ export class AdminStaff {
   }
 
   onRoleChange(role: UserRole): void {
+    if (this.roleLockReason(role)) return;
     this.formData.role = role;
     if (!this.editingStaff()) {
       if (role === 'owner') {
