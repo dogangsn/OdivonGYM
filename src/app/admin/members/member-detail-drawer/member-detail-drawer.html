@@ -149,7 +149,7 @@
           </button>
 
           @if (member()?.phone) {
-          <a [href]="getWhatsAppUrl(member()?.phone)" target="_blank" matTooltip="WhatsApp ile İletişime Geç"
+          <a [href]="getWhatsAppUrl(member()?.phone)" target="_blank" (click)="logContact('whatsapp')" matTooltip="WhatsApp ile İletişime Geç"
             class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition-all flex items-center gap-1.5 no-underline cursor-pointer">
             <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
               <path
@@ -157,7 +157,7 @@
             </svg>
             <span class="hidden md:inline">WhatsApp</span>
           </a>
-          <a [href]="'tel:' + getCleanPhone(member()?.phone)" matTooltip="Üyeyi Ara"
+          <a [href]="'tel:' + getCleanPhone(member()?.phone)" (click)="logContact('phone')" matTooltip="Üyeyi Ara"
             class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 no-underline cursor-pointer">
             <mat-icon class="icon-size-4">phone</mat-icon>
             <span class="hidden md:inline">Ara</span>
@@ -170,11 +170,6 @@
             <span>Bakiye</span>
           </button>
 
-          <button type="button" (click)="onEdit()" matTooltip="Profili Düzenle"
-            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer">
-            <mat-icon class="icon-size-4">edit</mat-icon>
-            <span>Düzenle</span>
-          </button>
         </div>
       </div>
     </div>
@@ -433,6 +428,16 @@
         }
       </button>
 
+      <button type="button" (click)="setTab('crm')"
+        class="pb-3 text-xs font-bold transition-all relative flex items-center gap-1.5 cursor-pointer shrink-0"
+        [class]="activeTab() === 'crm' ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'">
+        <mat-icon class="icon-size-4">forum</mat-icon>
+        <span>CRM</span>
+        @if (activeTab() === 'crm') {
+          <span class="absolute bottom-0 inset-x-0 h-0.5 bg-indigo-600 rounded-full"></span>
+        }
+      </button>
+
       <button type="button" (click)="setTab('history')"
         class="pb-3 text-xs font-bold transition-all relative flex items-center gap-1.5 cursor-pointer shrink-0"
         [class]="activeTab() === 'history' ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'">
@@ -449,6 +454,10 @@
       <!-- ============================================== -->
       <!-- GEÇMİŞ: üyede yapılan tüm değişiklikler        -->
       <!-- ============================================== -->
+      @if (activeTab() === 'crm' && member()?.uid) {
+      <app-member-crm-tab [memberId]="member()!.uid" [email]="member()?.email" />
+      }
+
       @if (activeTab() === 'history' && member()?.uid) {
       <app-member-history-tab [memberId]="member()!.uid" />
       }

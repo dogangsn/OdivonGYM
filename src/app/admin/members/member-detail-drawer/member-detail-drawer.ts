@@ -55,6 +55,8 @@ import {
 import { MemberBodyState } from './member-body.state';
 import { MemberMeasurementsTab, MemberWaterTab } from './member-body-tabs';
 import { MemberHistoryTab } from './member-history-tab';
+import { MemberCrmTab } from './member-crm-tab';
+import { MemberCrmApi } from '../../../core/api/member-crm.api';
 import { firstValueFrom } from 'rxjs';
 import { AccessApi } from '../../../core/api/access.api';
 import { ConsentApi } from '../../../core/api/consent.api';
@@ -92,6 +94,7 @@ export type MemberDetailTab =
   | 'access'
   | 'overview'
   | 'consents'
+  | 'crm'
   | 'history';
 
 const STATUS_LABEL: Record<MembershipStatus, string> = {
@@ -125,6 +128,7 @@ const STATUS_BADGE_CLASS: Record<MembershipStatus, string> = {
     MemberMeasurementsTab,
     MemberWaterTab,
     MemberHistoryTab,
+    MemberCrmTab,
     ExercisePicker,
     WorkoutDayTabs,
   ],
@@ -139,6 +143,7 @@ export class MemberDetailDrawer {
   private readonly disciplinesService = inject(AdminDisciplinesService);
   private readonly templatesService = inject(WorkoutTemplatesService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly crmApi = inject(MemberCrmApi);
   private readonly alertService = inject(AlertService);
   private readonly body = inject(MemberBodyState);
   private readonly consentApi = inject(ConsentApi);
@@ -685,6 +690,13 @@ export class MemberDetailDrawer {
         equipSub.unsubscribe();
       });
     });
+  }
+
+  /** WhatsApp / Ara tıklamasını CRM geçmişine yazar; hata olursa sessizce geçer. */
+  logContact(channel: 'whatsapp' | 'phone'): void {
+    const id = this.member()?.uid;
+    if (!id) return;
+    this.crmApi.logContact(id, channel).subscribe({ error: () => undefined });
   }
 
   setTab(tab: MemberDetailTab): void {
