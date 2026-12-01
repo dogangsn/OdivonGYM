@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { map } from 'rxjs';
+import { EMPTY, expand, map, reduce } from 'rxjs';
 import { GymBranch } from '../models/gym-branch.model';
 import { GymInfo } from '../models/gym-info.model';
 import { GymMailTemplate } from '../models/gym-mail-template.model';
@@ -29,14 +29,56 @@ export interface GymRolesResponse {
   roles: GymRoleView[];
 }
 
+/** Safety stop for the member page loop (100 x 100 = 10,000 members). */
+const MAX_MEMBER_PAGES = 100;
+
+function newestFirst(left: UserProfile, right: UserProfile): number {
+  return (
+    String(right.createdAt ?? '').localeCompare(String(left.createdAt ?? '')) ||
+    String(right.uid ?? '').localeCompare(String(left.uid ?? ''))
+  );
+}
+
 @Injectable({ providedIn: 'root' })
 export class GymApi {
   private readonly api = inject(ApiClient);
 
+  /** One page (at most 100) of members; for searches and pickers. */
   listMembers(query?: Record<string, string | number | boolean | undefined>) {
     return this.api
       .get<UserProfile[]>('/gym/members', { limit: 100, ...query })
       .pipe(map((r) => unwrapList<UserProfile>(r.data).map((m) => asMember(m))));
+  }
+
+  /**
+   * Every member: the API returns at most 100 per page, so `nextCursor` is followed until it ends.
+   * Sorted newest first, as the single-page list used to be.
+   */
+  listAllMembers() {
+    const seen = new Set<string>();
+    const page = (cursor?: string) =>
+      this.api
+        .get<{ items: UserProfile[]; nextCursor?: string | null }>('/gym/members', { limit: 100, cursor })
+        .pipe(
+          map((r) => ({
+            items: unwrapList<UserProfile>(r.data).map((m) => asMember(m)),
+            nextCursor: (r.data as { nextCursor?: string | null } | null)?.nextCursor ?? null,
+          })),
+        );
+    return page().pipe(
+      expand((result, index) => {
+        const next = result.nextCursor;
+        if (!next || seen.has(next) || index >= MAX_MEMBER_PAGES) return EMPTY;
+        seen.add(next);
+        return page(next);
+      }),
+      reduce((all, result) => all.concat(result.items), [] as UserProfile[]),
+      map((all) => {
+        const byId = new Map<string, UserProfile>();
+        all.forEach((member, index) => byId.set(member.uid || `#${index}`, member));
+        return [...byId.values()].sort(newestFirst);
+      }),
+    );
   }
 
   createMember(body: unknown) {

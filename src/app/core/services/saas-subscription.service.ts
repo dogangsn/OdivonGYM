@@ -85,7 +85,7 @@ export class SaasSubscriptionService {
   constructor() {
     toObservable(this.auth.profile).subscribe((profile) => {
       if (!profile?.tenantId) return;
-      void firstValueFrom(this.gym.listMembers()).then((members) => this.liveMemberCount.set(members.length));
+      void firstValueFrom(this.gym.listAllMembers()).then((members) => this.liveMemberCount.set(members.length));
       void firstValueFrom(this.gym.listStaff()).then((staff) => this.liveStaffCount.set(staff.length));
     });
   }

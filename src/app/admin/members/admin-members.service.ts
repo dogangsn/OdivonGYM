@@ -102,7 +102,7 @@ export class AdminMembersService {
         return this.reload$.pipe(
           startWith(null),
           switchMap(() =>
-            this.api.listMembers().pipe(
+            this.api.listAllMembers().pipe(
               catchError((err) => {
                 console.warn('OdivonGYM: Üyeler yüklenemedi (yeniden denenebilir):', err);
                 return of([] as UserProfile[]);
