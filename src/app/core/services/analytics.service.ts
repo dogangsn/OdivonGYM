@@ -26,9 +26,11 @@ export type AnalyticsEvent =
   | 'login'; // Başarılı giriş
 
 /**
- * Google Analytics 4. Betik yalnızca ölçüm kimliği geçerliyse ve kullanıcı çerez
- * bildiriminde Analitik çerezlere izin verdiyse yüklenir (KVKK). İzin sonradan geri
- * alınırsa ölçüm durdurulur. Adreslerden sorgu dizesi ve # kısmı atılır; ödeme
+ * Google Analytics 4, Consent Mode v2 (OdivonSchool ile aynı düzen). Ölçüm kimliği
+ * geçerliyse betik her ziyarette yüklenir, ama analitik depolama varsayılan olarak
+ * kapalıdır: izin verilmeden GA çerez yazmaz, yalnızca çerezsiz ping alır. Kullanıcı
+ * çerez bildiriminde Analitik çerezlere izin verince `analytics_storage` açılır, izin
+ * geri alınırsa kapanır. Adreslerden sorgu dizesi ve # kısmı atılır; ödeme
  * dönüşlerindeki jetonlar, e-posta doğrulama kodları GA'ya gitmez.
  */
 @Injectable({ providedIn: 'root' })
@@ -44,20 +46,11 @@ export class AnalyticsService {
   private scriptLoaded = false;
 
   constructor() {
+    if (this.isEnabled) this.initializeGa();
     effect(() => {
       const allowed = this.cookieService.analyticsAllowed();
-      if (!this.isEnabled) return;
-      if (allowed) {
-        window[`ga-disable-${this.measurementId}`] = false;
-        if (!this.scriptLoaded) {
-          this.initializeGa();
-        } else {
-          window.gtag?.('consent', 'update', { analytics_storage: 'granted' });
-        }
-      } else if (this.scriptLoaded) {
-        window.gtag?.('consent', 'update', { analytics_storage: 'denied' });
-        window[`ga-disable-${this.measurementId}`] = true;
-      }
+      if (!this.scriptLoaded) return;
+      window.gtag?.('consent', 'update', { analytics_storage: allowed ? 'granted' : 'denied' });
     });
 
     this.router.events
@@ -74,12 +67,12 @@ export class AnalyticsService {
         window.dataLayer?.push(arguments);
       };
 
-      // Reklam çerezleri kapalı; yalnızca analitik ölçüm (izin verildiği için).
+      // Reklam çerezleri her zaman kapalı; analitik depolama yalnızca izinle açılır.
       window.gtag('consent', 'default', {
         ad_storage: 'denied',
         ad_user_data: 'denied',
         ad_personalization: 'denied',
-        analytics_storage: 'granted',
+        analytics_storage: this.cookieService.analyticsAllowed() ? 'granted' : 'denied',
       });
       window.gtag('js', new Date());
       window.gtag('config', this.measurementId, {
@@ -95,8 +88,6 @@ export class AnalyticsService {
       this.document.head.appendChild(script);
 
       this.scriptLoaded = true;
-      // İzin, sayfa açıldıktan sonra verildiyse o anki sayfayı da say.
-      this.trackPageView(this.router.url);
     } catch (err) {
       console.warn('OdivonGYM: Analytics başlatılamadı', err);
     }
@@ -128,11 +119,6 @@ export class AnalyticsService {
   }
 
   private canTrack(): boolean {
-    return (
-      this.isEnabled &&
-      this.scriptLoaded &&
-      this.cookieService.analyticsAllowed() &&
-      typeof window.gtag === 'function'
-    );
+    return this.isEnabled && this.scriptLoaded && typeof window.gtag === 'function';
   }
 }
