@@ -14,7 +14,7 @@ describe('GymApi.listAllMembers', () => {
       const start = query.cursor ? Number(query.cursor) : 0;
       const items = all.slice(start, start + pageSize);
       const next = start + pageSize < total ? String(start + pageSize) : null;
-      return of({ success: true, data: { items, nextCursor: next } });
+      return of({ success: true, data: items, meta: { requestId: 'r', limit: 100, nextCursor: next } });
     });
     const injector = Injector.create({ providers: [{ provide: ApiClient, useValue: { get } }, { provide: GymApi }] });
     return { api: injector.get(GymApi), get };
@@ -37,7 +37,7 @@ describe('GymApi.listAllMembers', () => {
   it('stops when the server repeats a cursor', async () => {
     const get = jasmine
       .createSpy('get')
-      .and.returnValue(of({ success: true, data: { items: [member(1)], nextCursor: 'same' } }));
+      .and.returnValue(of({ success: true, data: [member(1)], meta: { requestId: 'r', nextCursor: 'same' } }));
     const injector = Injector.create({ providers: [{ provide: ApiClient, useValue: { get } }, { provide: GymApi }] });
     const members = await firstValueFrom(injector.get(GymApi).listAllMembers());
     expect(members.length).toBe(1);

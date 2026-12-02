@@ -7,7 +7,7 @@ import { GymPackage } from '../models/gym-package.model';
 import { StaffMember } from '../models/staff.model';
 import { UserProfile } from '../models/user-profile.model';
 import { ApiClient } from '../http/api-client';
-import { unwrapList } from './unwrap';
+import { nextCursorOf, unwrapList } from './unwrap';
 
 export type GymRoleKey = 'manager' | 'reception' | 'trainer';
 export type GymPermissionAction = 'view' | 'create' | 'update' | 'delete';
@@ -62,7 +62,7 @@ export class GymApi {
         .pipe(
           map((r) => ({
             items: unwrapList<UserProfile>(r.data).map((m) => asMember(m)),
-            nextCursor: (r.data as { nextCursor?: string | null } | null)?.nextCursor ?? null,
+            nextCursor: nextCursorOf(r),
           })),
         );
     return page().pipe(

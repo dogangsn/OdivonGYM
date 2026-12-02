@@ -1,6 +1,6 @@
 {
   "name": "odivongym",
-  "version": "1.0.85",
+  "version": "1.0.86",
   "scripts": {
     "ng": "ng",
     "prestart": "node scripts/write-version.mjs",

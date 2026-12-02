@@ -14,6 +14,14 @@ import {
 import { Subject } from 'rxjs';
 import type { UserProfile } from '../models/user-profile.model';
 
+/** Next page cursor: the API puts it in `meta.nextCursor` (older shapes had it in `data`). */
+export function nextCursorOf(response: { data?: unknown; meta?: { nextCursor?: string | null } | null }): string | null {
+  const fromMeta = response?.meta?.nextCursor;
+  if (fromMeta) return fromMeta;
+  const data = response?.data as { nextCursor?: string | null } | null | undefined;
+  return (data && !Array.isArray(data) && data.nextCursor) || null;
+}
+
 export function unwrapList<T>(data: unknown): T[] {
   if (Array.isArray(data)) {
     return data as T[];

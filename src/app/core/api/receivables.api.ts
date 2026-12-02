@@ -9,7 +9,7 @@ import {
   ReceivablePaymentInput,
   ReceivableStatus,
 } from '../models/receivable.model';
-import { unwrapList } from './unwrap';
+import { nextCursorOf, unwrapList } from './unwrap';
 
 @Injectable({ providedIn: 'root' })
 export class ReceivablesApi {
@@ -20,7 +20,7 @@ export class ReceivablesApi {
     const page = (cursor?: string) =>
       this.api
         .get<{ items: Receivable[]; nextCursor: string | null }>('/gym/receivables', { limit: 100, ...query, cursor })
-        .pipe(map((r) => ({ items: unwrapList<Receivable>(r.data), nextCursor: r.data?.nextCursor ?? null })));
+        .pipe(map((r) => ({ items: unwrapList<Receivable>(r.data), nextCursor: nextCursorOf(r) })));
     return page().pipe(
       expand((result) => (result.nextCursor ? page(result.nextCursor) : EMPTY)),
       reduce((all, result) => [...all, ...result.items], [] as Receivable[]),

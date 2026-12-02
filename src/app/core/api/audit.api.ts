@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
-import { unwrapList } from './unwrap';
+import { nextCursorOf, unwrapList } from './unwrap';
 
 export interface GymAuditLog {
   id: string;
@@ -57,7 +57,7 @@ export class AuditApi {
   list(query: GymAuditQuery) {
     return this.api
       .get<{ items: GymAuditLog[]; nextCursor: string | null }>('/gym/audit-logs', { limit: 100, ...query })
-      .pipe(map((r) => ({ items: unwrapList<GymAuditLog>(r.data), nextCursor: r.data?.nextCursor ?? null })));
+      .pipe(map((r) => ({ items: unwrapList<GymAuditLog>(r.data), nextCursor: nextCursorOf(r) })));
   }
 
   /** Tek üyenin geçmişi (üye görme yetkisi yeter), en yeni önce. */
