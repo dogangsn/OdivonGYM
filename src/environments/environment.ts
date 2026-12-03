@@ -16,6 +16,6 @@ export const environment = {
   // Yükleme her zaman kullanıcının çerez onayına (Analitik) bağlıdır.
   analytics: {
     enabled: true,
-    measurementId: '',
+    measurementId: 'G-V9R095FYHS',
   },
 };
