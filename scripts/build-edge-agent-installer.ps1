@@ -55,6 +55,10 @@ try {
 foreach ($secret in 'serviceAccountKey.json', 'config.json', 'data') {
   if (Test-Path (Join-Path $app $secret)) { throw "Pakete girmemesi gereken dosya bulundu: $secret" }
 }
+# Alt klasörlerde de (src, vendor, node_modules) anahtar / sertifika / ortam dosyası olmamalı.
+$leaked = Get-ChildItem $app -Recurse -File -Force |
+  Where-Object { $_.Name -like '*serviceAccount*.json' -or $_.Name -like '*firebase*.json' -or $_.Name -like '*.pem' -or $_.Name -like '.env*' }
+if ($leaked) { throw "Pakete girmemesi gereken dosya bulundu: $($leaked.FullName -join ', ')" }
 
 # 3) Kurulum dosyası
 & $Iscc "/DAppVersion=$version" (Join-Path $agentRoot 'installer\odivon-edge-agent.iss')

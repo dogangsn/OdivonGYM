@@ -1,3 +1,4 @@
+import { memberMatches } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, computed, inject, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
@@ -143,12 +144,7 @@ export class AdminEInvoice {
     const list = this.members() || [];
     if (!q) return list.slice(0, 50);
     return list
-      .filter((m) =>
-        (m.displayName || '').toLowerCase().includes(q) ||
-        (m.phone || '').includes(q) ||
-        (m.nationalId || '').includes(q) ||
-        (m.packageLabel || '').toLowerCase().includes(q),
-      )
+      .filter((m) => memberMatches(q, m, m.packageLabel))
       .slice(0, 50);
   });
 

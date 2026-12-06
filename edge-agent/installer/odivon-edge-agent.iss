@@ -30,7 +30,8 @@ Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [Files]
 Source: "..\build\node\*"; DestDir: "{app}\node"; Flags: recursesubdirs ignoreversion
-Source: "..\build\app\*"; DestDir: "{app}\app"; Excludes: "config.json,data\*"; Flags: recursesubdirs ignoreversion
+; Gizli dosyalar hiçbir koşulda pakete girmez (derleme betiği de ayrıca denetler).
+Source: "..\build\app\*"; DestDir: "{app}\app"; Excludes: "config.json,data\*,serviceAccountKey.json,*serviceAccount*.json,*firebase*.json,*.pem,.env,.env.*"; Flags: recursesubdirs ignoreversion
 Source: "gorev.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "eski-kurulum.js"; DestDir: "{app}"; Flags: ignoreversion
 

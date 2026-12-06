@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom, of, startWith, Subject, switchMap } from 'rxjs';
 import { GymApi } from '../api/gym.api';
+import { MemberCacheService } from '../api/member-cache.service';
 import { SaasApi } from '../api/saas.api';
 import { AuthService } from '../auth/auth.service';
 import {
@@ -18,6 +19,7 @@ import { BranchContextService } from './branch-context.service';
 export class SaasSubscriptionService {
   private readonly api = inject(SaasApi);
   private readonly gym = inject(GymApi);
+  private readonly memberCache = inject(MemberCacheService);
   private readonly auth = inject(AuthService);
   private readonly branchContext = inject(BranchContextService);
   private readonly reload$ = new Subject<void>();
@@ -83,9 +85,22 @@ export class SaasSubscriptionService {
   readonly staffCount = computed(() => this.liveStaffCount());
 
   constructor() {
+    // Üye sayısı panelin paylaşılan üye listesinden gelir (ayrıca bütün üyeleri okumadan) ve liste
+    // değiştikçe güncellenir.
+    toObservable(this.auth.profile)
+      .pipe(
+        switchMap((profile) => {
+          if (!profile?.tenantId) return of(null);
+          const cache = this.memberCache.useTenant(profile.tenantId);
+          void cache.sync();
+          return cache.members$;
+        }),
+      )
+      .subscribe((members) => {
+        if (members) this.liveMemberCount.set(members.length);
+      });
     toObservable(this.auth.profile).subscribe((profile) => {
       if (!profile?.tenantId) return;
-      void firstValueFrom(this.gym.listAllMembers()).then((members) => this.liveMemberCount.set(members.length));
       void firstValueFrom(this.gym.listStaff()).then((staff) => this.liveStaffCount.set(staff.length));
     });
   }

@@ -1,3 +1,4 @@
+import { memberMatches } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIconModule } from '@angular/material/icon';
@@ -109,16 +110,7 @@ export class AdminMembers {
     }
     const term = this.searchTerm().trim().toLowerCase();
     if (!term) return list;
-    return list.filter(
-      (m) =>
-        m.displayName?.toLowerCase().includes(term) ||
-        m.email?.toLowerCase().includes(term) ||
-        m.phone?.toLowerCase().includes(term) ||
-        m.nationalId?.includes(term) ||
-        m.memberNumber?.toLowerCase().includes(term) ||
-        m.rfidCardNumber?.toLowerCase().includes(term) ||
-        m.branchName?.toLowerCase().includes(term),
-    );
+    return list.filter((m) => memberMatches(term, m, m.branchName));
   });
 
   // Pagination computed

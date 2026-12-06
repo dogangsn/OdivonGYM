@@ -1,3 +1,4 @@
+import { matchesSearch } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
@@ -140,13 +141,7 @@ export class AdminSuppliers {
     }
     const term = this.searchTerm().trim().toLowerCase();
     if (!term) return list;
-    return list.filter(
-      (s) =>
-        s.name.toLowerCase().includes(term) ||
-        s.contactPerson?.toLowerCase().includes(term) ||
-        s.phone.includes(term) ||
-        s.taxNumber?.includes(term),
-    );
+    return list.filter((s) => matchesSearch(term, s.name, s.contactPerson, s.phone, s.taxNumber));
   });
 
   readonly totalBalance = computed(() => {

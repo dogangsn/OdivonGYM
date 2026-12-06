@@ -2,14 +2,14 @@ import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { Campaign } from '../models/campaign.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class CampaignsApi {
   private readonly api = inject(ApiClient);
 
   list() {
-    return this.api.get<Campaign[]>('/gym/campaigns', { limit: 100 }).pipe(map((r) => unwrapList<Campaign>(r.data)));
+    return allPages<Campaign>(this.api, '/gym/campaigns');
   }
 
   create(body: unknown) {

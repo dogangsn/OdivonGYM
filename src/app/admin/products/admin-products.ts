@@ -1,3 +1,4 @@
+import { matchesSearch } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -122,10 +123,7 @@ export class AdminProducts {
           label: selectedCatObj?.label || cat,
         });
       const matchQuery =
-        !q ||
-        (!!p.name && p.name.toLowerCase().includes(q)) ||
-        (!!p.sku && p.sku.toLowerCase().includes(q)) ||
-        (!!p.category && p.category.toLowerCase().includes(q));
+        matchesSearch(q, p.name, p.sku, p.category);
       return matchCat && matchQuery;
     });
   });

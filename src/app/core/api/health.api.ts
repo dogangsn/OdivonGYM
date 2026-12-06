@@ -3,16 +3,14 @@ import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { BodyMeasurement } from '../models/body-measurement.model';
 import { WaterLog } from '../models/water-log.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class HealthApi {
   private readonly api = inject(ApiClient);
 
   listMeasurements(query?: Record<string, string | number | boolean | undefined>) {
-    return this.api
-      .get<BodyMeasurement[]>('/gym/measurements', { limit: 100, ...query })
-      .pipe(map((r) => unwrapList<BodyMeasurement>(r.data)));
+    return allPages<BodyMeasurement>(this.api, '/gym/measurements', query);
   }
 
   createMeasurement(body: unknown) {
@@ -28,9 +26,7 @@ export class HealthApi {
   }
 
   listWater(query?: Record<string, string | number | boolean | undefined>) {
-    return this.api
-      .get<WaterLog[]>('/gym/water', { limit: 100, ...query })
-      .pipe(map((r) => unwrapList<WaterLog>(r.data)));
+    return allPages<WaterLog>(this.api, '/gym/water', query);
   }
 
   createWater(body: unknown) {

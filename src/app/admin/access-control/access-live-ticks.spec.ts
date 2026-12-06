@@ -1,5 +1,5 @@
 import { BehaviorSubject, Subject } from 'rxjs';
-import { accessLiveTicks } from './admin-access-control.service';
+import { accessLiveTicks, liveOrPoll } from './admin-access-control.service';
 
 describe('accessLiveTicks', () => {
   it('polls only while the setting is on and the devices are online', () => {
@@ -33,5 +33,30 @@ describe('accessLiveTicks', () => {
     expect(ticks).toEqual([2, 3, 5]);
     expect(pollStarts).toHaveBeenCalledTimes(2);
     expect(active).toEqual([false, true, false, true, false]);
+  });
+});
+
+describe('liveOrPoll', () => {
+  it('polls fast without the live channel and slowly (plus every signal) with it', () => {
+    const signal$ = new Subject<string>();
+    const connected$ = new BehaviorSubject(false);
+    const polls: Record<number, Subject<string>> = { 10: new Subject(), 60: new Subject() };
+    const started: number[] = [];
+    const ticks: unknown[] = [];
+
+    liveOrPoll(signal$, connected$, (ms) => (started.push(ms), polls[ms]), 10, 60).subscribe((t) => ticks.push(t));
+
+    polls[10].next('fast');
+    connected$.next(true); // socket open: fast poll stops, slow fallback starts
+    polls[10].next('ignored');
+    polls[60].next('slow');
+    signal$.next('signal');
+    connected$.next(true); // same state: no restart
+    connected$.next(false); // socket lost: back to the fast poll
+    polls[60].next('ignored');
+    polls[10].next('fast again');
+
+    expect(ticks).toEqual(['fast', 'slow', 'signal', 'fast again']);
+    expect(started).toEqual([10, 60, 10]);
   });
 });

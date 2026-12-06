@@ -1,3 +1,4 @@
+import { memberMatches } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -240,11 +241,7 @@ export class AdminAccounting implements OnInit {
     const list = this.members() || [];
     if (!q) return list.slice(0, 30);
     return list
-      .filter((m) =>
-        (m.displayName || '').toLowerCase().includes(q) ||
-        (m.phone || '').includes(q) ||
-        (m.nationalId || '').includes(q),
-      )
+      .filter((m) => memberMatches(q, m))
       .slice(0, 30);
   });
 

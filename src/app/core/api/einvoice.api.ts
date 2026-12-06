@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { EInvoiceConfig, EInvoiceItem } from '../models/e-invoice.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class EinvoiceApi {
@@ -17,9 +17,7 @@ export class EinvoiceApi {
   }
 
   listItems() {
-    return this.api
-      .get<EInvoiceItem[]>('/gym/einvoice/items', { limit: 100 })
-      .pipe(map((r) => unwrapList<EInvoiceItem>(r.data)));
+    return allPages<EInvoiceItem>(this.api, '/gym/einvoice/items');
   }
 
   createItem(body: unknown) {

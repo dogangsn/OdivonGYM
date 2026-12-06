@@ -1,3 +1,4 @@
+import { matchesSearch, memberMatches } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -149,10 +150,7 @@ export class AdminPos {
       }
 
       const matchQuery =
-        !q ||
-        (!!p.name && p.name.toLowerCase().includes(q)) ||
-        (!!p.sku && p.sku.toLowerCase().includes(q)) ||
-        (!!p.category && p.category.toLowerCase().includes(q));
+        matchesSearch(q, p.name, p.sku, p.category);
 
       return matchCat && matchQuery;
     });
@@ -200,14 +198,7 @@ export class AdminPos {
     const q = this.memberSearchQuery().trim().toLocaleLowerCase('tr');
     const list = this.activeMembersPool();
     if (!q) return list;
-    return list.filter((m) =>
-      (m.displayName ?? '').toLocaleLowerCase('tr').includes(q) ||
-      (m.email ?? '').toLocaleLowerCase('tr').includes(q) ||
-      (m.phone ?? '').toLocaleLowerCase('tr').includes(q) ||
-      String(m.memberNumber ?? '').toLocaleLowerCase('tr').includes(q) ||
-      (m.packageLabel ?? '').toLocaleLowerCase('tr').includes(q) ||
-      (m.rfidCardNumber ?? '').toLocaleLowerCase('tr').includes(q),
-    );
+    return list.filter((m) => memberMatches(q, m, m.packageLabel));
   });
 
   protected readonly totalMatchedMembersCount = computed(() => this.allMatchedMembers().length);

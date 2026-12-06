@@ -1,3 +1,4 @@
+import { matchesSearch } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -252,11 +253,7 @@ export class AdminStaff {
       const matchRole = role === 'all' || item.role === role;
       const matchStatus = status === 'all' || item.status === status;
       const matchSearch =
-        !search ||
-        item.displayName.toLowerCase().includes(search) ||
-        item.email.toLowerCase().includes(search) ||
-        (item.phone && item.phone.toLowerCase().includes(search)) ||
-        item.title.toLowerCase().includes(search);
+        matchesSearch(search, item.displayName, item.email, item.phone, item.title);
 
       return matchRole && matchStatus && matchSearch;
     });

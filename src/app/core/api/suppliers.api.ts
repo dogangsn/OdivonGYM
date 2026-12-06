@@ -2,16 +2,16 @@ import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { Supplier, SupplierCategoryItem, ensureSupplierCategoryKey } from '../models/supplier.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class SuppliersApi {
   private readonly api = inject(ApiClient);
 
   listCategories() {
-    return this.api
-      .get<SupplierCategoryItem[]>('/gym/suppliers/categories', { limit: 100 })
-      .pipe(map((r) => unwrapList<SupplierCategoryItem>(r.data).map((c, idx) => ({ ...c, key: ensureSupplierCategoryKey(c, idx) }))));
+    return allPages<SupplierCategoryItem>(this.api, '/gym/suppliers/categories').pipe(
+      map((items) => items.map((c, idx) => ({ ...c, key: ensureSupplierCategoryKey(c, idx) }))),
+    );
   }
 
   createCategory(body: unknown) {
@@ -27,7 +27,7 @@ export class SuppliersApi {
   }
 
   list() {
-    return this.api.get<Supplier[]>('/gym/suppliers', { limit: 100 }).pipe(map((r) => unwrapList<Supplier>(r.data)));
+    return allPages<Supplier>(this.api, '/gym/suppliers');
   }
 
   create(body: unknown) {

@@ -11,6 +11,8 @@ import {
   UpdateDailyCloseReminderSettingsDto,
 } from '../models/daily-close.model';
 import { GymBank } from '../models/gym-bank.model';
+import { allPages } from './all-pages';
+import { fetchChanges } from './list-cache';
 import { unwrapList } from './unwrap';
 
 export interface AccountingCategoryDto {
@@ -25,9 +27,12 @@ export class AccountingApi {
   private readonly api = inject(ApiClient);
 
   list() {
-    return this.api
-      .get<AccountingEntry[]>('/gym/accounting', { limit: 100 })
-      .pipe(map((r) => unwrapList<AccountingEntry>(r.data)));
+    return allPages<AccountingEntry>(this.api, '/gym/accounting');
+  }
+
+  /** Entries written since the cursor (deletions included). */
+  changes(since: string) {
+    return fetchChanges<AccountingEntry>(this.api, '/gym/accounting/changes', since);
   }
 
   create(body: unknown) {
@@ -43,9 +48,7 @@ export class AccountingApi {
   }
 
   listCategories() {
-    return this.api
-      .get<AccountingCategoryDto[]>('/gym/accounting/categories', { limit: 100 })
-      .pipe(map((r) => unwrapList<AccountingCategoryDto>(r.data)));
+    return allPages<AccountingCategoryDto>(this.api, '/gym/accounting/categories');
   }
 
   createCategory(body: unknown) {

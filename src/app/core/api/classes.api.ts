@@ -23,16 +23,14 @@ export interface ClassRoster {
   }[];
   waitlist: { id: string; position: number; userId: string; memberName: string; createdAt: string }[];
 }
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class ClassesApi {
   private readonly api = inject(ApiClient);
 
   list(query?: Record<string, string | number | boolean | undefined>) {
-    return this.api
-      .get<ClassSchedule[]>('/gym/classes', { limit: 100, ...query })
-      .pipe(map((r) => unwrapList<ClassSchedule>(r.data)));
+    return allPages<ClassSchedule>(this.api, '/gym/classes', query);
   }
 
   create(body: unknown) {
@@ -52,9 +50,7 @@ export class ClassesApi {
   }
 
   listBookings(query?: Record<string, string | number | boolean | undefined>) {
-    return this.api
-      .get<ClassBooking[]>('/gym/classes/bookings', { limit: 100, ...query })
-      .pipe(map((r) => unwrapList<ClassBooking>(r.data)));
+    return allPages<ClassBooking>(this.api, '/gym/classes/bookings', query);
   }
 
   book(scheduleId: string, body: unknown) {

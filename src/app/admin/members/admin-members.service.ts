@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { Observable, Subject, of, startWith, switchMap, catchError } from 'rxjs';
+import { Observable, Subject, filter, of, switchMap } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { GymApi } from '../../core/api/gym.api';
+import { MemberCacheService } from '../../core/api/member-cache.service';
 import { AccessApi } from '../../core/api/access.api';
 import { ClassesApi } from '../../core/api/classes.api';
 import { DocumentsApi } from '../../core/api/documents.api';
@@ -92,24 +93,21 @@ export class AdminMembersService {
   private readonly auth = inject(AuthService);
   private readonly profile$ = toObservable(this.auth.profile);
   private readonly reload$ = new Subject<void>();
+  private readonly memberCache = inject(MemberCacheService);
 
+  /**
+   * Salonun üyeleri. Bütün ekranlar tek listeyi paylaşır (MemberCacheService): ilk açılışta bir kez
+   * yüklenir, sonra ekrana her girişte yalnızca değişen üyeler istenir.
+   */
   watchMembers(): Observable<UserProfile[]> {
     return this.profile$.pipe(
       switchMap((profile) => {
         if (!profile?.tenantId) {
           return of([] as UserProfile[]);
         }
-        return this.reload$.pipe(
-          startWith(null),
-          switchMap(() =>
-            this.api.listAllMembers().pipe(
-              catchError((err) => {
-                console.warn('OdivonGYM: Üyeler yüklenemedi (yeniden denenebilir):', err);
-                return of([] as UserProfile[]);
-              }),
-            ),
-          ),
-        );
+        const cache = this.memberCache.useTenant(profile.tenantId);
+        void cache.sync();
+        return cache.members$.pipe(filter((list): list is UserProfile[] => list !== null));
       }),
     );
   }
@@ -118,6 +116,12 @@ export class AdminMembersService {
     q: string,
     options?: { status?: string; archived?: boolean; limit?: number },
   ): Promise<UserProfile[]> {
+    // Önce paylaşılan listede ara (sunucuda bütün üyeleri taramadan); liste yüklenemezse sunucuya sor.
+    const cache = this.memberCache.current();
+    if (cache) {
+      await cache.sync();
+      if (cache.isLoaded) return cache.search(q, { status: options?.status, archived: options?.archived, limit: options?.limit ?? 30 });
+    }
     try {
       return await firstValueFrom(
         this.api.listMembers({
@@ -132,8 +136,10 @@ export class AdminMembersService {
     }
   }
 
+  /** Kendi kaydımızdan sonra: üyenin detay listeleri yenilenir, üye listesine yalnızca değişenler gelir. */
   private refresh(): void {
     this.reload$.next();
+    void this.memberCache.current()?.sync(true);
   }
 
   async createMember(input: NewMemberInput): Promise<string> {

@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { AccountingApi } from '../../core/api/accounting.api';
+import { ListCache, TenantListCache } from '../../core/api/list-cache';
 import { tenantReload } from '../../core/api/unwrap';
 import { AuthService } from '../../core/auth/auth.service';
 import { AccountingEntry, CreateAccountingEntryInput } from '../../core/models/accounting-entry.model';
@@ -24,10 +25,26 @@ export class AdminAccountingService {
   private readonly api = inject(AccountingApi);
   private readonly auth = inject(AuthService);
   private readonly profile$ = toObservable(this.auth.profile);
+  /** Categories only: entries are a shared list (one copy for every screen). */
   private readonly reload$ = new Subject<void>();
+  private readonly entries = new TenantListCache(
+    new ListCache<AccountingEntry>(
+      { all: () => firstValueFrom(this.api.list()), changes: (since) => this.api.changes(since) },
+      { key: (entry) => entry.id, label: 'Muhasebe kayıtları' },
+    ),
+  );
 
+  /**
+   * Accounting, overview and reports share one entry list: loaded once per tab, then only the
+   * changed entries (about one read) when a screen opens or after our own write. Entries written
+   * elsewhere (POS sales, payments) arrive with the next change check.
+   */
   watchEntries(): Observable<AccountingEntry[]> {
-    return tenantReload(this.profile$, this.reload$, () => this.api.list());
+    return this.entries.watch(this.profile$);
+  }
+
+  private entriesChanged(): void {
+    void this.entries.current(this.auth.profile()?.tenantId)?.refresh();
   }
 
   async addEntry(input: CreateAccountingEntryInput): Promise<string> {
@@ -37,7 +54,7 @@ export class AdminAccountingService {
         entryDate: input.entryDate.toISOString(),
       }),
     );
-    this.reload$.next();
+    this.entriesChanged();
     return created.id;
   }
 
@@ -48,12 +65,12 @@ export class AdminAccountingService {
         entryDate: input.entryDate ? input.entryDate.toISOString() : undefined,
       }),
     );
-    this.reload$.next();
+    this.entriesChanged();
   }
 
   async deleteEntry(id: string): Promise<void> {
     await firstValueFrom(this.api.remove(id));
-    this.reload$.next();
+    this.entriesChanged();
   }
 
   watchCategories(): Observable<AccountingCategory[]> {

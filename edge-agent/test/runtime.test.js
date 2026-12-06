@@ -254,6 +254,46 @@ test('iş sorgusu sunucunun önerdiği aralıkla yapılır, geçişler kısa bek
   assert.equal(workCalls, 2); // 30 sn doldu
 });
 
+test('MainApi hata verince iş sorgusu üssel aralıkla tekrarlanır, ilk başarıda sıfırlanır', async (t) => {
+  const { store, api } = await setup(t);
+  let clock = 1_000_000;
+  let workCalls = 0;
+  const getWork = api.getWork;
+  api.getWork = async () => {
+    workCalls += 1;
+    return getWork();
+  };
+  const runtime = new AgentRuntime({ client: api, store, agentVersion: 'test', logger: silent, now: () => clock });
+  api.online = false;
+
+  // Tek bir hatalı denemeden sonra her bekleme süresinin bitmesinden hemen önce ve sonra sorar.
+  const expectRetryAfter = async (ms) => {
+    const calls = workCalls;
+    clock += ms - 1;
+    await runtime.tick();
+    assert.equal(workCalls, calls, `${ms} ms dolmadan sormamalı`);
+    clock += 1;
+    await runtime.tick();
+    assert.equal(workCalls, calls + 1, `${ms} ms sonra sormalı`);
+  };
+  await runtime.tick();
+  assert.equal(workCalls, 1);
+  await expectRetryAfter(30_000);
+  await expectRetryAfter(60_000);
+  await expectRetryAfter(120_000);
+  await expectRetryAfter(300_000);
+  await expectRetryAfter(300_000); // tavan
+
+  api.online = true;
+  clock += 300_000;
+  await runtime.tick(); // başarılı: sayaç sıfırlanır
+  assert.equal(runtime.workFailures, 0);
+  api.online = false;
+  clock += 2_000;
+  await runtime.tick();
+  await expectRetryAfter(30_000);
+});
+
 test('kimlik reddedilince yeni kod istenir ve yeni kimlikle kaldığı yerden devam edilir', async (t) => {
   const { dev, store, api } = await setup(t);
   let asked = 0;

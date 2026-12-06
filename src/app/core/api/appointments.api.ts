@@ -2,16 +2,14 @@ import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { PtAppointment } from '../models/pt-appointment.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class AppointmentsApi {
   private readonly api = inject(ApiClient);
 
   list(query?: Record<string, string | number | boolean | undefined>) {
-    return this.api
-      .get<PtAppointment[]>('/gym/appointments', { limit: 100, ...query })
-      .pipe(map((r) => unwrapList<PtAppointment>(r.data)));
+    return allPages<PtAppointment>(this.api, '/gym/appointments', query);
   }
 
   create(body: unknown) {

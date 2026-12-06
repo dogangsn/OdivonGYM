@@ -3,16 +3,14 @@ import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { UserProfile } from '../models/user-profile.model';
 import { WalletTransaction } from '../models/wallet-transaction.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class WalletApi {
   private readonly api = inject(ApiClient);
 
   list(query?: Record<string, string | number | boolean | undefined>) {
-    return this.api
-      .get<WalletTransaction[]>('/gym/wallet', { limit: 100, ...query })
-      .pipe(map((r) => unwrapList<WalletTransaction>(r.data)));
+    return allPages<WalletTransaction>(this.api, '/gym/wallet', query);
   }
 
   adjust(body: unknown) {

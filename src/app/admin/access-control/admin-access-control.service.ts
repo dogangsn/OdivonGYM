@@ -18,6 +18,7 @@ import {
 import { AccessApi } from '../../core/api/access.api';
 import { tenantReload, tenantReloadValue, visiblePolling } from '../../core/api/unwrap';
 import { AuthService } from '../../core/auth/auth.service';
+import { LiveChannelService } from '../../core/live/live-channel.service';
 import {
   AccessDirection,
   AccessLog,
@@ -124,6 +125,28 @@ export type DeviceSyncSummary = Record<string, Partial<Record<DeviceSyncStatus, 
 export const ACCESS_REFRESH_MS = 10000;
 /** Cihaz / agent durumu ve kapı listesi bu yavaş aralıkla yenilenir. */
 export const ACCESS_STATUS_MS = 60000;
+/** Canlı kanal (WebSocket) açıkken geçiş kayıtları sinyalle yenilenir; bu yalnızca yedek yoklamadır. */
+export const ACCESS_FALLBACK_MS = 60000;
+
+/**
+ * Canlı kanal açıkken her sinyalde ve seyrek yedek aralıkla, kapalıyken eski hızlı aralıkla tetikler.
+ * Sinyal akışına hep abone olunur: soketi açan odur.
+ */
+export function liveOrPoll(
+  signal$: Observable<unknown>,
+  connected$: Observable<boolean>,
+  poll: (ms: number) => Observable<unknown>,
+  fastMs: number,
+  slowMs: number,
+): Observable<unknown> {
+  return merge(
+    signal$,
+    connected$.pipe(
+      distinctUntilChanged(),
+      switchMap((connected) => poll(connected ? slowMs : fastMs)),
+    ),
+  );
+}
 
 export interface GateScanResult {
   allowed: boolean;
@@ -157,6 +180,7 @@ export function accessLiveTicks(
 export class AdminAccessControlService {
   private readonly api = inject(AccessApi);
   private readonly auth = inject(AuthService);
+  private readonly live = inject(LiveChannelService);
   private readonly profile$ = toObservable(this.auth.profile);
   private readonly reload$ = new Subject<void>();
   private readonly settingsChanged$ = new Subject<void>();
@@ -182,7 +206,7 @@ export class AdminAccessControlService {
   );
 
   /** En az bir kapı çevrimiçi mi (sunucu: agent heartbeat'i ve cihaz erişimi taze). */
-  private readonly devicesOnline$ = visiblePolling(ACCESS_STATUS_MS).pipe(
+  private readonly devicesOnline$ = merge(visiblePolling(ACCESS_STATUS_MS), this.live.on('gym.devices')).pipe(
     startWith(null),
     switchMap(() => this.api.listGates().pipe(catchError(() => of([])))),
     map((gates) => (gates as TurnstileGate[]).some((gate) => gate.online === true)),
@@ -193,7 +217,7 @@ export class AdminAccessControlService {
   private readonly liveTicks$: Observable<unknown> = accessLiveTicks(
     this.liveRefresh$,
     this.devicesOnline$,
-    () => visiblePolling(ACCESS_REFRESH_MS),
+    () => liveOrPoll(this.live.on('gym.access'), this.live.connected$, visiblePolling, ACCESS_REFRESH_MS, ACCESS_FALLBACK_MS),
     (active) => this.liveActive.set(active),
   ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
 
@@ -209,7 +233,7 @@ export class AdminAccessControlService {
   watchGates(): Observable<TurnstileGate[]> {
     return tenantReload(
       this.profile$,
-      this.reload$,
+      merge(this.reload$, this.live.on('gym.devices')),
       () => this.api.listGates() as Observable<TurnstileGate[]>,
       ACCESS_STATUS_MS,
     );
@@ -218,7 +242,7 @@ export class AdminAccessControlService {
   watchAgents(): Observable<AccessAgent[]> {
     return tenantReload(
       this.profile$,
-      this.reload$,
+      merge(this.reload$, this.live.on('gym.devices')),
       () => this.api.listAgents() as Observable<AccessAgent[]>,
       ACCESS_STATUS_MS,
     );

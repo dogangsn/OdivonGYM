@@ -1,3 +1,4 @@
+import { memberMatches } from '../../../core/search/search-text';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -172,12 +173,7 @@ export class TrainingWizardModal {
     const term = this.memberSearchTerm().trim().toLowerCase();
     if (!term) return list.slice(0, 8);
     return list
-      .filter(
-        (m) =>
-          m.displayName?.toLowerCase().includes(term) ||
-          m.email?.toLowerCase().includes(term) ||
-          m.phone?.toLowerCase().includes(term),
-      )
+      .filter((m) => memberMatches(term, m))
       .slice(0, 8);
   });
 

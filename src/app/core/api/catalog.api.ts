@@ -3,16 +3,14 @@ import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { GymEquipment, GymFacility } from '../models/gym-equipment.model';
 import { SportsDiscipline } from '../models/sports-discipline.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogApi {
   private readonly api = inject(ApiClient);
 
   listDisciplines() {
-    return this.api
-      .get<SportsDiscipline[]>('/gym/disciplines', { limit: 100 })
-      .pipe(map((r) => unwrapList<SportsDiscipline>(r.data)));
+    return allPages<SportsDiscipline>(this.api, '/gym/disciplines');
   }
 
   createDiscipline(body: unknown) {
@@ -28,7 +26,7 @@ export class CatalogApi {
   }
 
   listFacilities() {
-    return this.api.get<GymFacility[]>('/gym/facilities', { limit: 100 }).pipe(map((r) => unwrapList<GymFacility>(r.data)));
+    return allPages<GymFacility>(this.api, '/gym/facilities');
   }
 
   createFacility(body: unknown) {
@@ -44,7 +42,7 @@ export class CatalogApi {
   }
 
   listEquipment() {
-    return this.api.get<GymEquipment[]>('/gym/equipment', { limit: 100 }).pipe(map((r) => unwrapList<GymEquipment>(r.data)));
+    return allPages<GymEquipment>(this.api, '/gym/equipment');
   }
 
   createEquipment(body: unknown) {

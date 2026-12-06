@@ -3,18 +3,18 @@ import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { ShopProduct, ShopSale } from '../models/shop-product.model';
 import { StockCategoryItem, ensureCategoryKey } from '../models/stock-category.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
+import { fetchChanges } from './list-cache';
 
 @Injectable({ providedIn: 'root' })
 export class ShopApi {
   private readonly api = inject(ApiClient);
 
   listCategories() {
-    return this.api
-      .get<StockCategoryItem[]>('/gym/shop/categories', { limit: 100 })
+    return allPages<StockCategoryItem>(this.api, '/gym/shop/categories')
       .pipe(
-        map((r) =>
-          unwrapList<StockCategoryItem>(r.data).map((c, idx) => ({
+        map((items) =>
+          items.map((c, idx) => ({
             ...c,
             key: ensureCategoryKey(c, idx),
           })),
@@ -35,7 +35,12 @@ export class ShopApi {
   }
 
   listProducts() {
-    return this.api.get<ShopProduct[]>('/gym/shop/products', { limit: 100 }).pipe(map((r) => unwrapList<ShopProduct>(r.data)));
+    return allPages<ShopProduct>(this.api, '/gym/shop/products');
+  }
+
+  /** Products written since the cursor (stock changes and deletions included). */
+  productChanges(since: string) {
+    return fetchChanges<ShopProduct>(this.api, '/gym/shop/products/changes', since);
   }
 
   createProduct(body: unknown) {
@@ -51,7 +56,11 @@ export class ShopApi {
   }
 
   listSales() {
-    return this.api.get<ShopSale[]>('/gym/shop/sales', { limit: 100 }).pipe(map((r) => unwrapList<ShopSale>(r.data)));
+    return allPages<ShopSale>(this.api, '/gym/shop/sales');
+  }
+
+  saleChanges(since: string) {
+    return fetchChanges<ShopSale>(this.api, '/gym/shop/sales/changes', since);
   }
 
   checkout(body: unknown) {

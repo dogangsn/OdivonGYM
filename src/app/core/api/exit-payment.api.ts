@@ -6,18 +6,14 @@ import {
   CreateExitPaymentInput,
   ExitPayment,
 } from '../models/exit-payment.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class ExitPaymentApi {
   private readonly api = inject(ApiClient);
 
   list(status?: string) {
-    const params: Record<string, string | number> = { limit: 100 };
-    if (status) params['status'] = status;
-    return this.api
-      .get<ExitPayment[]>('/gym/shop/exit-payments', params)
-      .pipe(map((r) => unwrapList<ExitPayment>(r.data)));
+    return allPages<ExitPayment>(this.api, '/gym/shop/exit-payments', { status: status || undefined });
   }
 
   create(body: CreateExitPaymentInput) {

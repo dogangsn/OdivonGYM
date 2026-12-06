@@ -2,14 +2,14 @@ import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { GuestMember } from '../models/guest-member.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class GuestsApi {
   private readonly api = inject(ApiClient);
 
   list() {
-    return this.api.get<GuestMember[]>('/gym/guest-members', { limit: 100 }).pipe(map((r) => unwrapList<GuestMember>(r.data)));
+    return allPages<GuestMember>(this.api, '/gym/guest-members');
   }
 
   create(body: unknown) {

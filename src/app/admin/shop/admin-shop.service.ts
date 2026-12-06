@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { Observable, Subject, firstValueFrom } from 'rxjs';
+import { ListCache, TenantListCache } from '../../core/api/list-cache';
 import { ShopApi } from '../../core/api/shop.api';
 import { tenantReload } from '../../core/api/unwrap';
 import { AuthService } from '../../core/auth/auth.service';
@@ -19,7 +20,20 @@ export class AdminShopService {
   private readonly api = inject(ShopApi);
   private readonly auth = inject(AuthService);
   private readonly profile$ = toObservable(this.auth.profile);
+  /** Categories only: products and sales are shared lists (one copy for every screen). */
   private readonly reload$ = new Subject<void>();
+  private readonly products = new TenantListCache(
+    new ListCache<ShopProduct>(
+      { all: () => firstValueFrom(this.api.listProducts()), changes: (since) => this.api.productChanges(since) },
+      { key: (product) => product.id, label: 'Ürünler' },
+    ),
+  );
+  private readonly sales = new TenantListCache(
+    new ListCache<ShopSale>(
+      { all: () => firstValueFrom(this.api.listSales()), changes: (since) => this.api.saleChanges(since) },
+      { key: (sale) => sale.id, label: 'Satışlar' },
+    ),
+  );
 
   watchCategories(): Observable<StockCategoryItem[]> {
     return tenantReload(this.profile$, this.reload$, () => this.api.listCategories());
@@ -53,28 +67,38 @@ export class AdminShopService {
     }
   }
 
+  /**
+   * Every screen shares one product list: loaded once per tab, then only the changed products
+   * (about one read) when a screen opens or after our own write.
+   */
   watchProducts(): Observable<ShopProduct[]> {
-    return tenantReload(this.profile$, this.reload$, () => this.api.listProducts());
+    return this.products.watch(this.profile$);
   }
 
   watchSales(): Observable<ShopSale[]> {
-    return tenantReload(this.profile$, this.reload$, () => this.api.listSales());
+    return this.sales.watch(this.profile$);
+  }
+
+  /** After a write: fetch only what changed, for lists some screen has already loaded. */
+  private changed(...lists: { current(tenantId: string | null | undefined): { refresh(): Promise<void> } | null }[]): void {
+    const tenantId = this.auth.profile()?.tenantId;
+    for (const list of lists) void list.current(tenantId)?.refresh();
   }
 
   async createProduct(input: CreateShopProductInput): Promise<string> {
     const created = await firstValueFrom(this.api.createProduct({ ...input, status: 'active' }));
-    this.reload$.next();
+    this.changed(this.products);
     return created.id;
   }
 
   async updateProduct(id: string, input: UpdateShopProductInput): Promise<void> {
     await firstValueFrom(this.api.updateProduct(id, input));
-    this.reload$.next();
+    this.changed(this.products);
   }
 
   async deleteProduct(id: string): Promise<void> {
     await firstValueFrom(this.api.removeProduct(id));
-    this.reload$.next();
+    this.changed(this.products);
   }
 
   async recordSale(input: CreateShopSaleInput): Promise<string> {
@@ -91,18 +115,18 @@ export class AdminShopService {
         notes: input.notes,
       }),
     );
-    this.reload$.next();
+    this.changed(this.products, this.sales);
     return (created as ShopSale).id || '';
   }
 
   async refundSale(sale: ShopSale): Promise<void> {
     await firstValueFrom(this.api.refund(sale.id));
-    this.reload$.next();
+    this.changed(this.products, this.sales);
   }
 
   async deleteSale(id: string): Promise<void> {
     await firstValueFrom(this.api.removeSale(id));
-    this.reload$.next();
+    this.changed(this.products, this.sales);
   }
 
   async checkout(input: {
@@ -127,7 +151,7 @@ export class AdminShopService {
         })),
       }),
     );
-    this.reload$.next();
+    this.changed(this.products, this.sales);
   }
 
   async seedDefaultProducts(): Promise<void> {

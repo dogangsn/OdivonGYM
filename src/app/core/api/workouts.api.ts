@@ -3,16 +3,14 @@ import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { WorkoutPlan } from '../models/workout-plan.model';
 import { WorkoutTemplate } from '../models/workout-template.model';
-import { unwrapList } from './unwrap';
+import { allPages } from './all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class WorkoutsApi {
   private readonly api = inject(ApiClient);
 
   list(query?: Record<string, string | number | boolean | undefined>) {
-    return this.api
-      .get<WorkoutPlan[]>('/gym/workouts', { limit: 100, ...query })
-      .pipe(map((r) => unwrapList<WorkoutPlan>(r.data)));
+    return allPages<WorkoutPlan>(this.api, '/gym/workouts', query);
   }
 
   create(body: unknown) {
@@ -28,9 +26,7 @@ export class WorkoutsApi {
   }
 
   listTemplates(query?: Record<string, string | number | boolean | undefined>) {
-    return this.api
-      .get<WorkoutTemplate[]>('/gym/workout-templates', { limit: 100, ...query })
-      .pipe(map((r) => unwrapList<WorkoutTemplate>(r.data)));
+    return allPages<WorkoutTemplate>(this.api, '/gym/workout-templates', query);
   }
 
   createTemplate(body: unknown) {

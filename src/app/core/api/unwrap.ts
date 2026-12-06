@@ -11,7 +11,6 @@ import {
   startWith,
   switchMap,
 } from 'rxjs';
-import { Subject } from 'rxjs';
 import type { UserProfile } from '../models/user-profile.model';
 
 /** Next page cursor: the API puts it in `meta.nextCursor` (older shapes had it in `data`). */
@@ -34,7 +33,7 @@ export function unwrapList<T>(data: unknown): T[] {
 
 export function tenantReload<T>(
   profile$: Observable<UserProfile | null | undefined>,
-  reload$: Subject<void>,
+  reload$: Observable<unknown>,
   load: () => Observable<T[]>,
   refreshMs?: number,
 ): Observable<T[]> {
@@ -66,7 +65,7 @@ export function visiblePolling(refreshMs: number): Observable<unknown> {
  */
 export function tenantReloadValue<T>(
   profile$: Observable<UserProfile | null | undefined>,
-  reload$: Subject<void>,
+  reload$: Observable<unknown>,
   load: () => Observable<T>,
   empty: T,
   refreshMs?: number,

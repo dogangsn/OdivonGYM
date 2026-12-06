@@ -1,3 +1,4 @@
+import { memberMatches } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -1668,11 +1669,7 @@ export class AdminAccessControl implements OnInit {
     const term = this.assignMemberSearch().toLowerCase().trim();
     const list = this.members();
     if (!term) return list.slice(0, 8);
-    return list.filter((m) =>
-      (m.displayName ?? '').toLowerCase().includes(term) ||
-      (m.phone ?? '').includes(term) ||
-      String(m.memberNumber ?? '').includes(term)
-    ).slice(0, 15);
+    return list.filter((m) => memberMatches(term, m)).slice(0, 15);
   });
 
   protected openAssignCardDialog(card: string, event?: Event): void {
@@ -1967,14 +1964,7 @@ export class AdminAccessControl implements OnInit {
     const list = this.allKnownMembers();
     if (!q) return list.slice(0, 30);
     return list
-      .filter(
-        (m) =>
-          (m.displayName ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.email ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.phone ?? '').toLocaleLowerCase('tr').includes(q) ||
-          String(m.memberNumber ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.rfidCardNumber ?? '').toLocaleLowerCase('tr').includes(q),
-      )
+      .filter((m) => memberMatches(q, m))
       .slice(0, 30);
   });
 

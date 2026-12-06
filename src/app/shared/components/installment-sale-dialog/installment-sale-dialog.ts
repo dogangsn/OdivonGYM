@@ -1,3 +1,4 @@
+import { memberMatches } from '../../../core/search/search-text';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -569,13 +570,7 @@ export class InstallmentSaleDialog {
     const list = this.members();
     if (!q) return list.slice(0, 30);
     return list
-      .filter((m) => {
-        const name = (m.displayName || '').toLocaleLowerCase('tr');
-        const phone = (m.phone || '').toLocaleLowerCase('tr');
-        const no = String(m.memberNumber || '').toLocaleLowerCase('tr');
-        const email = (m.email || '').toLocaleLowerCase('tr');
-        return name.includes(q) || phone.includes(q) || no.includes(q) || email.includes(q);
-      })
+      .filter((m) => memberMatches(q, m))
       .slice(0, 30);
   });
 

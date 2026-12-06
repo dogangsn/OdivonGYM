@@ -1,3 +1,4 @@
+import { memberMatches } from '../../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -1492,14 +1493,7 @@ export class ClassSchedule {
     const list = this.activeMembersPool();
     if (!q) return list.slice(0, 30);
     return list
-      .filter(
-        (m) =>
-          (m.displayName ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.email ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.phone ?? '').toLocaleLowerCase('tr').includes(q) ||
-          String(m.memberNumber ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.packageLabel ?? '').toLocaleLowerCase('tr').includes(q),
-      )
+      .filter((m) => memberMatches(q, m, m.packageLabel))
       .slice(0, 30);
   });
 
@@ -1807,13 +1801,7 @@ export class ClassSchedule {
     const q = this.enrolledStudentSearchQuery().trim().toLocaleLowerCase('tr');
     const list = this.enrolledStudents();
     if (!q) return list;
-    return list.filter(
-      (m) =>
-        (m.displayName ?? '').toLocaleLowerCase('tr').includes(q) ||
-        (m.email ?? '').toLocaleLowerCase('tr').includes(q) ||
-        (m.phone ?? '').toLocaleLowerCase('tr').includes(q) ||
-        String(m.memberNumber ?? '').toLocaleLowerCase('tr').includes(q),
-    );
+    return list.filter((m) => memberMatches(q, m));
   });
 
   protected readonly unassignedMembers = computed(() => {
@@ -1833,15 +1821,7 @@ export class ClassSchedule {
     const list = this.unassignedMembers();
     if (!q) return list.slice(0, 30);
     return list
-      .filter(
-        (m) =>
-          (m.displayName ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.email ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.phone ?? '').toLocaleLowerCase('tr').includes(q) ||
-          String(m.memberNumber ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.packageLabel ?? '').toLocaleLowerCase('tr').includes(q) ||
-          (m.rfidCardNumber ?? '').toLocaleLowerCase('tr').includes(q),
-      )
+      .filter((m) => memberMatches(q, m, m.packageLabel))
       .slice(0, 30);
   });
 

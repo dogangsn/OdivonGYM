@@ -26,6 +26,12 @@ const RECENT_PASSES = 200;
 /** Sunucu önerisinin sınırları; öneri yoksa (eski MainApi) her turda sorulur. */
 const MIN_WORK_POLL_MS = 2000;
 const MAX_WORK_POLL_MS = 60000;
+/**
+ * MainApi'ye ulaşılamazsa (ağ hatası, 503 / kota dolu) iş sorgusu üssel aralıkla tekrarlanır:
+ * her başarısız deneme MainApi'de okuma harcar, 10 sn'de bir sormak kesintiyi uzatır.
+ * İlk başarılı yanıt aralığı sıfırlar. Yerel cihaz okuma ve kuyruk bundan etkilenmez.
+ */
+const WORK_RETRY_MS = [30000, 60000, 120000, 300000];
 
 class AgentRuntime {
   constructor({
@@ -52,6 +58,7 @@ class AgentRuntime {
     this.now = now;
     this.flushDueAt = null;
     this.nextWorkAt = 0;
+    this.workFailures = 0;
     this.onRevoked = onRevoked;
     this.devices = new Map(); // gateId → { config, adapter, reachable, lastError, lastEventAt, deviceTime, lock }
     this.stopped = false;
@@ -146,12 +153,15 @@ class AgentRuntime {
         items = work.items ?? [];
         this.lastWorkAt = new Date(this.now()).toISOString();
         this.lastWorkError = null;
+        this.workFailures = 0;
         this.nextWorkAt = this.now() + workPollDelay(work.pollAfterMs);
       } catch (err) {
         if (this.handleAuthError(err)) return;
         this.lastWorkError = err.message;
-        this.log.warn(`⚠️ MainApi'ye ulaşılamadı (iş alınamadı): ${err.message}`);
-        this.nextWorkAt = this.now() + MIN_WORK_POLL_MS * 5;
+        const delay = workRetryDelay(this.workFailures);
+        this.workFailures += 1;
+        this.log.warn(`⚠️ MainApi'ye ulaşılamadı (iş alınamadı, ${delay / 1000} sn sonra tekrar): ${err.message}`);
+        this.nextWorkAt = this.now() + delay;
       }
     }
 
@@ -456,6 +466,7 @@ class AgentRuntime {
     this.client = client;
     this.revoked = false;
     this.nextWorkAt = 0;
+    this.workFailures = 0;
     this.pendingImmediateFlush = this.store.queueDepth() > 0;
   }
 
@@ -465,6 +476,11 @@ class AgentRuntime {
   }
 }
 
+/** 0. hata → 30 sn, 1. → 60 sn, 2. → 120 sn, sonrası 300 sn. */
+function workRetryDelay(failures) {
+  return WORK_RETRY_MS[Math.min(failures, WORK_RETRY_MS.length - 1)];
+}
+
 function workPollDelay(pollAfterMs) {
   const ms = Number(pollAfterMs);
   if (!Number.isFinite(ms) || pollAfterMs == null) return 0;
@@ -472,4 +488,4 @@ function workPollDelay(pollAfterMs) {
   return Math.min(MAX_WORK_POLL_MS, Math.max(MIN_WORK_POLL_MS, ms));
 }
 
-module.exports = { AgentRuntime };
+module.exports = { AgentRuntime, workRetryDelay };

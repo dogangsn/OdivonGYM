@@ -1,3 +1,4 @@
+import { memberMatches } from '../../core/search/search-text';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -253,13 +254,7 @@ export class AdminSubscriptions {
     if (search) {
       list = list.filter((item) => {
         const m = item.member;
-        return (
-          m.displayName?.toLowerCase().includes(search) ||
-          m.phone?.toLowerCase().includes(search) ||
-          m.memberNumber?.toLowerCase().includes(search) ||
-          m.packageLabel?.toLowerCase().includes(search) ||
-          m.email?.toLowerCase().includes(search)
-        );
+        return memberMatches(search, m, m.packageLabel);
       });
     }
 
@@ -339,11 +334,7 @@ export class AdminSubscriptions {
     const q = this.renewSearchQuery().trim().toLowerCase();
     if (!q) return this.members().slice(0, 8);
     return this.members()
-      .filter((m) =>
-        m.displayName?.toLowerCase().includes(q) ||
-        m.phone?.toLowerCase().includes(q) ||
-        m.memberNumber?.toLowerCase().includes(q),
-      )
+      .filter((m) => memberMatches(q, m))
       .slice(0, 10);
   });
 

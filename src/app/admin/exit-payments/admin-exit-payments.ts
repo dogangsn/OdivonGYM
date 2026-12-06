@@ -1,3 +1,4 @@
+import { memberMatches } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -90,12 +91,7 @@ export class AdminExitPayments {
     const q = this.memberSearchQuery().trim().toLocaleLowerCase('tr');
     if (!q) return list.slice(0, 30);
     return list
-      .filter((m) => {
-        const name = (m.displayName || '').toLocaleLowerCase('tr');
-        const num = String(m.memberNumber || '').toLocaleLowerCase('tr');
-        const phone = String(m.phone || '').toLocaleLowerCase('tr');
-        return name.includes(q) || num.includes(q) || phone.includes(q);
-      })
+      .filter((m) => memberMatches(q, m))
       .slice(0, 30);
   });
 

@@ -7,6 +7,7 @@ import { GymPackage } from '../models/gym-package.model';
 import { StaffMember } from '../models/staff.model';
 import { UserProfile } from '../models/user-profile.model';
 import { ApiClient } from '../http/api-client';
+import { allPages } from './all-pages';
 import { nextCursorOf, unwrapList } from './unwrap';
 
 export type GymRoleKey = 'manager' | 'reception' | 'trainer';
@@ -32,7 +33,7 @@ export interface GymRolesResponse {
 /** Safety stop for the member page loop (100 x 100 = 10,000 members). */
 const MAX_MEMBER_PAGES = 100;
 
-function newestFirst(left: UserProfile, right: UserProfile): number {
+export function newestFirst(left: UserProfile, right: UserProfile): number {
   return (
     String(right.createdAt ?? '').localeCompare(String(left.createdAt ?? '')) ||
     String(right.uid ?? '').localeCompare(String(left.uid ?? ''))
@@ -81,6 +82,13 @@ export class GymApi {
     );
   }
 
+  /** Members changed since `since` (the previous answer's cursor), soft-deleted ones included. */
+  memberChanges(since: string) {
+    return this.api
+      .get<{ items: UserProfile[]; complete: boolean; cursor: string }>('/gym/members/changes', { since })
+      .pipe(map((r) => ({ items: (r.data.items ?? []).map((m) => asMember(m)), complete: r.data.complete === true, cursor: r.data.cursor })));
+  }
+
   createMember(body: unknown) {
     return this.api.post<UserProfile>('/gym/members', body).pipe(map((r) => asMember(r.data)));
   }
@@ -106,12 +114,7 @@ export class GymApi {
   }
 
   listPackages(activeOnly = false) {
-    return this.api
-      .get<GymPackage[]>('/gym/packages', {
-        limit: 100,
-        status: activeOnly ? 'active' : undefined,
-      })
-      .pipe(map((r) => unwrapList<GymPackage>(r.data)));
+    return allPages<GymPackage>(this.api, '/gym/packages', { status: activeOnly ? 'active' : undefined });
   }
 
   createPackage(body: unknown) {
@@ -127,7 +130,7 @@ export class GymApi {
   }
 
   listBranches() {
-    return this.api.get<GymBranch[]>('/gym/branches', { limit: 100 }).pipe(map((r) => unwrapList<GymBranch>(r.data)));
+    return allPages<GymBranch>(this.api, '/gym/branches');
   }
 
   createBranch(body: unknown) {
@@ -143,7 +146,7 @@ export class GymApi {
   }
 
   listStaff() {
-    return this.api.get<StaffMember[]>('/gym/staff', { limit: 100 }).pipe(map((r) => unwrapList<StaffMember>(r.data)));
+    return allPages<StaffMember>(this.api, '/gym/staff');
   }
 
   createStaff(body: unknown) {
