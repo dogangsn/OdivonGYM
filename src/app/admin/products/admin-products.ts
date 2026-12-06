@@ -38,11 +38,57 @@ export class AdminProducts {
   private readonly shopService = inject(AdminShopService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly alertService = inject(AlertService);
+  private readonly suppliersService = inject(AdminSuppliersService);
+  private readonly permissions = inject(PermissionService);
+  /** Tedarikçi kayıtlarını görebilen kullanıcı formda listeden seçer; göremeyen serbest metin yazar. */
+  protected readonly canSeeSuppliers = this.permissions.can('gymSuppliers');
+  protected readonly canCreateSupplier = this.canSeeSuppliers && this.permissions.can('gymSuppliers', 'create');
   /** Ürünü tedarikçi kaydına bağlamak için (sipariş ve minimum stok listesi tedarikçiye göre süzülür). */
   protected readonly suppliers = toSignal(
-    inject(PermissionService).can('gymSuppliers') ? inject(AdminSuppliersService).watchSuppliers() : of([] as Supplier[]),
+    this.canSeeSuppliers ? this.suppliersService.watchSuppliers() : of([] as Supplier[]),
     { initialValue: [] as Supplier[] },
   );
+
+  // Ürün formundan hızlı tedarikçi kaydı (yalnızca ad zorunlu; telefon isteğe bağlı)
+  protected readonly quickSupplierOpen = signal(false);
+  protected readonly quickSupplierName = signal('');
+  protected readonly quickSupplierPhone = signal('');
+  protected readonly savingQuickSupplier = signal(false);
+  /** Yeni kaydedilen tedarikçi liste yenilenene kadar seçimde görünsün. */
+  private readonly pendingSupplier = signal<Supplier | null>(null);
+  protected readonly supplierOptions = computed<Supplier[]>(() => {
+    const list = this.suppliers();
+    const pending = this.pendingSupplier();
+    return pending && !list.some((s) => s.id === pending.id) ? [...list, pending] : list;
+  });
+
+  openQuickSupplier(): void {
+    this.quickSupplierName.set('');
+    this.quickSupplierPhone.set('');
+    this.quickSupplierOpen.set(true);
+  }
+
+  async saveQuickSupplier(): Promise<void> {
+    const name = this.quickSupplierName().trim();
+    if (name.length < 2 || this.savingQuickSupplier()) {
+      this.alertService.toastError('Tedarikçi adı en az 2 karakter olmalı.');
+      return;
+    }
+    this.savingQuickSupplier.set(true);
+    try {
+      const phone = this.quickSupplierPhone().trim();
+      const id = await this.suppliersService.createSupplier({ name, phone, category: 'supplements', status: 'active' });
+      this.pendingSupplier.set({ id, name, phone, status: 'active' } as Supplier);
+      this.form.controls.supplierId.setValue(id);
+      this.form.controls.supplierId.markAsDirty();
+      this.quickSupplierOpen.set(false);
+      this.alertService.toastSuccess(`${name} tedarikçi olarak eklendi ve seçildi.`);
+    } catch (err: unknown) {
+      this.alertService.toastError(err instanceof Error ? err.message : 'Tedarikçi eklenemedi.');
+    } finally {
+      this.savingQuickSupplier.set(false);
+    }
+  }
 
   protected readonly money = formatMoney;
 
@@ -235,6 +281,7 @@ export class AdminProducts {
 
   openCreate(): void {
     this.errorMessage.set('');
+    this.quickSupplierOpen.set(false);
     this.editingProduct.set(null);
     const firstCat = this.stockCategories()[0];
     const defaultCat = firstCat ? ensureCategoryKey(firstCat, 0) : DEFAULT_STOCK_CATEGORIES[0].key;
@@ -259,6 +306,7 @@ export class AdminProducts {
 
   openEdit(p: ShopProduct): void {
     this.errorMessage.set('');
+    this.quickSupplierOpen.set(false);
     this.editingProduct.set(p);
     const matchedCat = this.getCategoryItem(p.category);
     const category = matchedCat ? ensureCategoryKey(matchedCat) : (p.category ?? '').trim();
@@ -301,10 +349,12 @@ export class AdminProducts {
     this.submitting.set(true);
     this.errorMessage.set('');
     const raw = this.form.getRawValue();
-    const linked = this.suppliers().find((s) => s.id === raw.supplierId);
+    const linked = this.supplierOptions().find((s) => s.id === raw.supplierId);
+    // Listeden seçim kaldırıldıysa önceki bağlı tedarikçinin adı da kalkar (eski serbest metin korunur).
+    const unlinked = !linked && !!this.editingProduct()?.supplierId;
     const supplierFields = {
-      supplier: linked?.name ?? raw.supplier,
-      supplierId: linked?.id || undefined,
+      supplier: linked?.name ?? (unlinked ? '' : raw.supplier),
+      supplierId: linked?.id || (unlinked ? '' : undefined),
       minStock: raw.minStock ?? undefined,
       reorderQty: raw.reorderQty ?? undefined,
     };

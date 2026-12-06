@@ -394,22 +394,47 @@
         </app-field>
       </div>
 
-      @if (suppliers().length) {
-        <app-field label="Tedarikçi">
-          <select formControlName="supplierId" class="odv-select">
-            <option value="">— Tedarikçi kaydı seçilmedi —</option>
-            @for (s of suppliers(); track s.id) {
-              <option [value]="s.id">{{ s.name }}</option>
+      @if (canSeeSuppliers) {
+        <app-field label="Tedarikçi (isteğe bağlı)">
+          <div class="flex items-center gap-2">
+            <select formControlName="supplierId" class="odv-select flex-1 min-w-0">
+              <option value="">— Tedarikçi seçilmedi —</option>
+              @for (s of supplierOptions(); track s.id) {
+                <option [value]="s.id">{{ s.name }}</option>
+              }
+            </select>
+            @if (canCreateSupplier) {
+              <button type="button" (click)="quickSupplierOpen() ? quickSupplierOpen.set(false) : openQuickSupplier()"
+                class="odv-btn-soft text-xs flex items-center gap-1 shrink-0 h-10 px-3" title="Yeni tedarikçi ekle">
+                <mat-icon class="icon-size-4">{{ quickSupplierOpen() ? 'close' : 'add' }}</mat-icon>
+                <span>{{ quickSupplierOpen() ? 'Vazgeç' : 'Yeni' }}</span>
+              </button>
             }
-          </select>
+          </div>
         </app-field>
-        @if (!form.controls.supplierId.value) {
-          <app-field label="Tedarikçi (serbest metin)">
-            <input type="text" formControlName="supplier" class="odv-input" placeholder="Örn. Supplementler Dağıtım A.Ş." />
-          </app-field>
+        @if (quickSupplierOpen()) {
+          <div class="p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30 space-y-2">
+            <p class="text-xs font-bold text-indigo-700 dark:text-indigo-300 m-0">Yeni tedarikçi</p>
+            <input type="text" class="odv-input" placeholder="Tedarikçi adı *"
+              [value]="quickSupplierName()" (input)="quickSupplierName.set($any($event.target).value)"
+              (keydown.enter)="$event.preventDefault(); saveQuickSupplier()" />
+            <input type="tel" class="odv-input" placeholder="Telefon (isteğe bağlı)"
+              [value]="quickSupplierPhone()" (input)="quickSupplierPhone.set($any($event.target).value)"
+              (keydown.enter)="$event.preventDefault(); saveQuickSupplier()" />
+            <div class="flex justify-end">
+              <button type="button" (click)="saveQuickSupplier()" [disabled]="savingQuickSupplier()" class="odv-btn-primary text-xs">
+                {{ savingQuickSupplier() ? 'Ekleniyor…' : 'Ekle ve Seç' }}
+              </button>
+            </div>
+          </div>
+        }
+        @if (!form.controls.supplierId.value && form.controls.supplier.value) {
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 m-0 -mt-2">
+            Kayıtlı tedarikçi metni: <strong>{{ form.controls.supplier.value }}</strong> (listeden seçerseniz değişir)
+          </p>
         }
       } @else {
-        <app-field label="Tedarikçi">
+        <app-field label="Tedarikçi (isteğe bağlı)">
           <input type="text" formControlName="supplier" class="odv-input" placeholder="Örn. Supplementler Dağıtım A.Ş." />
         </app-field>
       }
