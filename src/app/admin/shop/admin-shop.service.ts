@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { Observable, Subject, firstValueFrom } from 'rxjs';
+import { Observable, Subject, catchError, firstValueFrom, of } from 'rxjs';
 import { ListCache, TenantListCache } from '../../core/api/list-cache';
 import { ShopApi } from '../../core/api/shop.api';
 import { tenantReload } from '../../core/api/unwrap';
@@ -36,7 +36,15 @@ export class AdminShopService {
   );
 
   watchCategories(): Observable<StockCategoryItem[]> {
-    return tenantReload(this.profile$, this.reload$, () => this.api.listCategories());
+    // Bir yükleme hatası akışı bitirmesin (ekran boş kalır, sonraki kayıtta yeniden yüklenir).
+    return tenantReload(this.profile$, this.reload$, () =>
+      this.api.listCategories().pipe(
+        catchError((error) => {
+          console.warn('OdivonGYM: Stok kategorileri yüklenemedi:', error);
+          return of([] as StockCategoryItem[]);
+        }),
+      ),
+    );
   }
 
   async createCategory(

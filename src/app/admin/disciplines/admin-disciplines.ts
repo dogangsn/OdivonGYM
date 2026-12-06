@@ -32,7 +32,7 @@ import { ExerciseCatalogService } from '../../core/services/exercise-catalog.ser
 import { toSignal } from '@angular/core/rxjs-interop';
 import { of } from 'rxjs';
 import { AdminShopService } from '../shop/admin-shop.service';
-import { StockCategoryItem, resolveCategoryEmoji } from '../../core/models/stock-category.model';
+import { StockCategoryItem, categoryKeyFromText, resolveCategoryEmoji } from '../../core/models/stock-category.model';
 import { ShopProduct } from '../../core/models/shop-product.model';
 import { DocumentDefinitionsService } from '../../core/services/document-definitions.service';
 import { DocumentDefinitionsModal } from '../../shared/components/document-definitions-modal/document-definitions-modal';
@@ -852,9 +852,15 @@ export class AdminDisciplines {
     const id = this.editingStockCategoryId();
 
     try {
-      const computedKey = (val.key?.trim() || val.name?.trim() || 'cat')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_');
+      // Türkçe harfler sadeleşir ("İçecek" -> "icecek"); başka kategoride aynı kod varsa sonuna sayı eklenir.
+      const baseKey = categoryKeyFromText(val.key?.trim() || val.name?.trim() || 'cat');
+      const usedKeys = new Set(
+        this.stockCategories()
+          .filter((c) => !id || c.id !== id)
+          .map((c) => c.key),
+      );
+      let computedKey = baseKey;
+      for (let n = 2; usedKeys.has(computedKey); n++) computedKey = `${baseKey}_${n}`;
 
       const payload = {
         name: val.name?.trim(),

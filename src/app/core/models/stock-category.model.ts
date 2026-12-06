@@ -157,3 +157,46 @@ export function resolveCategoryEmoji(catNameOrKey?: string, currentIcon?: string
   if (text.includes('vitamin') || text.includes('mineral') || text.includes('hap') || text.includes('tablet')) return '💊';
   return '📦';
 }
+
+/** Kategori kodu üretimi: Türkçe harfler sadeleşir ("İçecek & Su" -> "icecek_su"). */
+export function categoryKeyFromText(text: string, fallback = 'cat'): string {
+  return ensureCategoryKey({ name: text }) || fallback;
+}
+
+/**
+ * Ürünün `category` alanına karşılık gelen kategori: önce birebir eşleşme (kod, id, ad),
+ * yoksa eski kayıtlar için gevşek eşleşme. Birebir eşleşme önce bakıldığı için
+ * "protein" ürünü, sonradan eklenen "Protein Bar" kategorisine kaymaz.
+ */
+export function findProductCategory<T extends { id?: string; key?: string; name?: string }>(
+  productCategory: string | undefined | null,
+  categories: readonly T[],
+): T | undefined {
+  const raw = (productCategory ?? '').trim();
+  if (!raw) return undefined;
+  const lower = raw.toLocaleLowerCase('tr');
+  const slug = categoryKeyFromText(raw, '');
+  const exact = (c: T) =>
+    [c.key, c.id, c.name].some((v) => {
+      const val = (v ?? '').trim();
+      if (!val) return false;
+      return val === raw || val.toLocaleLowerCase('tr') === lower || (!!slug && categoryKeyFromText(val, '') === slug);
+    });
+  return categories.find(exact) ?? categories.find((c) => matchesProductCategory(raw, c));
+}
+
+/** Kategoriler panelde sabit sırada: `order`, sonra eklenme sırası (eskiden yeniye). */
+export function sortStockCategories<T extends { order?: number; createdAt?: unknown; name?: string }>(list: readonly T[]): T[] {
+  const time = (v: unknown) => {
+    if (typeof v === 'string') return v;
+    const s = (v as { _seconds?: number; seconds?: number } | null | undefined);
+    const sec = s?._seconds ?? s?.seconds;
+    return typeof sec === 'number' ? new Date(sec * 1000).toISOString() : '';
+  };
+  return [...list].sort((a, b) => {
+    const ao = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
+    const bo = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
+    if (ao !== bo) return ao - bo;
+    return time(a.createdAt).localeCompare(time(b.createdAt)) || (a.name ?? '').localeCompare(b.name ?? '', 'tr');
+  });
+}

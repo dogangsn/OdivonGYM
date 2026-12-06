@@ -18,9 +18,10 @@ import { AdminSuppliersService } from '../suppliers/admin-suppliers.service';
 import { PermissionService } from '../../core/services/permission.service';
 import { of } from 'rxjs';
 import {
+  DEFAULT_STOCK_CATEGORIES,
   StockCategoryItem,
   ensureCategoryKey,
-  matchesProductCategory,
+  findProductCategory,
   resolveCategoryEmoji,
 } from '../../core/models/stock-category.model';
 
@@ -49,6 +50,25 @@ export class AdminProducts {
   protected readonly stockCategories = toSignal(this.shopService.watchCategories(), {
     initialValue: [] as StockCategoryItem[],
   });
+
+  /**
+   * Ürün formundaki kategori kartları: salonun kategorileri (hiç yoksa varsayılanlar), ayrıca
+   * düzenlenen ürünün listede olmayan eski kategorisi (seçili görünsün, kaydederken kaybolmasın).
+   */
+  protected readonly formCategories = computed<StockCategoryItem[]>(() => {
+    const list = this.stockCategories();
+    const base: StockCategoryItem[] = list.length
+      ? list
+      : DEFAULT_STOCK_CATEGORIES.map((c) => ({ ...c, tenantId: '' }));
+    const current = this.selectedFormCategory();
+    if (current && !base.some((c) => c.key === current)) {
+      return [...base, { tenantId: '', key: current, name: current }];
+    }
+    return base;
+  });
+
+  /** Formdaki kategori değeri (signal; kart vurgusu bununla çizilir). */
+  protected readonly selectedFormCategory = signal('');
 
   protected readonly filterCategories = computed(() => {
     const list = this.stockCategories();
@@ -111,17 +131,13 @@ export class AdminProducts {
     const list = this.products();
     const cat = this.selectedCategory();
     const q = this.search().trim().toLowerCase();
-    const selectedCatObj = cat === 'all' ? null : this.filterCategories().find((c) => c.id === cat);
 
+    const categories = this.stockCategories();
     return list.filter((p) => {
+      const productCat = findProductCategory(p.category, categories);
       const matchCat =
         cat === 'all' ||
-        matchesProductCategory(p.category, {
-          id: selectedCatObj?.rawId || cat,
-          key: selectedCatObj?.key || cat,
-          name: selectedCatObj?.name || cat,
-          label: selectedCatObj?.label || cat,
-        });
+        (productCat ? productCat.key === cat : (p.category ?? '').trim() === cat);
       const matchQuery =
         matchesSearch(q, p.name, p.sku, p.category);
       return matchCat && matchQuery;
@@ -156,7 +172,7 @@ export class AdminProducts {
 
   getCategoryItem(key?: string): StockCategoryItem | undefined {
     if (!key) return undefined;
-    return this.stockCategories().find((c) => matchesProductCategory(key, c));
+    return findProductCategory(key, this.stockCategories());
   }
 
   getCategoryLabel(key: string): string {
@@ -169,16 +185,23 @@ export class AdminProducts {
     return resolveCategoryEmoji(found?.name || key, found?.icon);
   }
 
-  selectCategory(key: string): void {
+  selectCategory(cat: StockCategoryItem, index = 0): void {
+    const key = ensureCategoryKey(cat, index);
     this.form.controls.category.setValue(key);
     this.form.controls.category.markAsDirty();
+    this.selectedFormCategory.set(key);
+  }
+
+  isFormCategory(cat: StockCategoryItem, index = 0): boolean {
+    return this.selectedFormCategory() === ensureCategoryKey(cat, index);
   }
 
   openCreate(): void {
     this.errorMessage.set('');
     this.editingProduct.set(null);
     const firstCat = this.stockCategories()[0];
-    const defaultCat = firstCat ? ensureCategoryKey(firstCat, 0) : 'protein';
+    const defaultCat = firstCat ? ensureCategoryKey(firstCat, 0) : DEFAULT_STOCK_CATEGORIES[0].key;
+    this.selectedFormCategory.set(defaultCat);
     this.form.reset({
       name: '',
       sku: `PRD-${Date.now().toString().slice(-4)}`,
@@ -201,12 +224,14 @@ export class AdminProducts {
     this.errorMessage.set('');
     this.editingProduct.set(p);
     const matchedCat = this.getCategoryItem(p.category);
+    const category = matchedCat ? ensureCategoryKey(matchedCat) : (p.category ?? '').trim();
+    this.selectedFormCategory.set(category);
     this.form.reset({
       name: p.name,
       sku: p.sku,
       price: p.price,
       stock: p.stock,
-      category: matchedCat ? ensureCategoryKey(matchedCat) : p.category,
+      category,
       description: p.description ?? '',
       cost: p.cost ?? 0,
       supplier: p.supplier ?? '',
@@ -232,7 +257,7 @@ export class AdminProducts {
   async saveProduct(): Promise<void> {
     if (this.form.invalid || this.submitting()) {
       this.form.markAllAsTouched();
-      this.errorMessage.set('Lütfen zorunlu alanları (Ürün Adı, Barkod/SKU, Satış Fiyatı, Stok) doldurunuz.');
+      this.errorMessage.set('Lütfen zorunlu alanları (Ürün Adı, Barkod/SKU, Kategori, Satış Fiyatı, Stok) doldurunuz.');
       return;
     }
 

@@ -153,7 +153,10 @@ function isRemoved(item: unknown): boolean {
 
 function latestUpdate(items: unknown[], fallback: string): string {
   return items.reduce<string>((latest, item) => {
-    const updatedAt = String((item as { updatedAt?: unknown }).updatedAt ?? '');
+    // Only ISO strings: an old record's Firestore Timestamp ("[object Object]") would become a
+    // cursor the API rejects, and the list would stop picking up changes (edits not showing).
+    const raw = (item as { updatedAt?: unknown }).updatedAt;
+    const updatedAt = typeof raw === 'string' && !Number.isNaN(Date.parse(raw)) ? raw : '';
     return updatedAt > latest ? updatedAt : latest;
   }, fallback);
 }

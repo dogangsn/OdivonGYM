@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 import { ApiClient } from '../http/api-client';
 import { ShopProduct, ShopSale } from '../models/shop-product.model';
-import { StockCategoryItem, ensureCategoryKey } from '../models/stock-category.model';
+import { StockCategoryItem, ensureCategoryKey, sortStockCategories } from '../models/stock-category.model';
 import { allPages } from './all-pages';
 import { fetchChanges } from './list-cache';
 
@@ -14,7 +14,7 @@ export class ShopApi {
     return allPages<StockCategoryItem>(this.api, '/gym/shop/categories')
       .pipe(
         map((items) =>
-          items.map((c, idx) => ({
+          sortStockCategories(items).map((c, idx) => ({
             ...c,
             key: ensureCategoryKey(c, idx),
           })),
