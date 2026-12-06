@@ -99,7 +99,7 @@
         <input
           type="text"
           [ngModel]="search()"
-          (ngModelChange)="search.set($event)"
+          (ngModelChange)="onSearch($event)"
           placeholder="Ürün adı, barkod (SKU) ara…"
           class="w-full pl-10 pr-4 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none"
         />
@@ -137,7 +137,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm">
-          @for (p of filteredProducts(); track p.id) {
+          @for (p of paginatedProducts(); track p.id) {
             <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
               <td class="odv-td">
                 <p class="font-bold text-slate-900 dark:text-white m-0">{{ p.name }}</p>
@@ -238,6 +238,54 @@
         </tbody>
       </table>
     </div>
+
+    <!-- Sayfalama -->
+    @if (totalItems() > 0) {
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <p class="text-xs text-slate-500 dark:text-slate-400 m-0">
+          <strong class="text-slate-700 dark:text-slate-300">{{ startIndex() + 1 }}–{{ endIndex() }}</strong>
+          / {{ totalItems() }} ürün
+        </p>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2">
+            <label class="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">Sayfa Başına:</label>
+            <select [ngModel]="pageSize()" (ngModelChange)="onPageSizeChange($event)"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer shadow-2xs">
+              @for (sz of pageSizeOptions; track sz) {
+                <option [value]="sz">{{ sz }}</option>
+              }
+            </select>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" (click)="goToPage(1)" [disabled]="safeCurrentPage() === 1" title="İlk Sayfa"
+              class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+              <mat-icon class="icon-size-4">first_page</mat-icon>
+            </button>
+            <button type="button" (click)="goToPage(safeCurrentPage() - 1)" [disabled]="safeCurrentPage() === 1" title="Önceki Sayfa"
+              class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+              <mat-icon class="icon-size-4">chevron_left</mat-icon>
+            </button>
+            @for (n of visiblePages(); track n) {
+              <button type="button" (click)="goToPage(n)"
+                class="min-w-8 h-8 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs flex items-center justify-center"
+                [class]="safeCurrentPage() === n
+                  ? 'bg-indigo-600 text-white'
+                  : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'">
+                {{ n }}
+              </button>
+            }
+            <button type="button" (click)="goToPage(safeCurrentPage() + 1)" [disabled]="safeCurrentPage() === totalPages()" title="Sonraki Sayfa"
+              class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+              <mat-icon class="icon-size-4">chevron_right</mat-icon>
+            </button>
+            <button type="button" (click)="goToPage(totalPages())" [disabled]="safeCurrentPage() === totalPages()" title="Son Sayfa"
+              class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+              <mat-icon class="icon-size-4">last_page</mat-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   </div>
 
   <!-- 4. Ürün Ekle / Düzenle Slide-Over -->

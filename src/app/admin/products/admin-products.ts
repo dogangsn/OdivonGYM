@@ -98,7 +98,27 @@ export class AdminProducts {
   protected readonly selectedCategory = signal<string>('all');
   protected readonly search = signal<string>('');
 
+  // Sayfalama (liste tarayıcıda süzülür, ekranda bir sayfası gösterilir)
+  protected readonly pageSizeOptions = [10, 25, 50, 100];
+  protected readonly pageSize = signal(25);
+  protected readonly currentPage = signal(1);
+
+  onSearch(value: string): void {
+    this.search.set(value);
+    this.currentPage.set(1);
+  }
+
+  onPageSizeChange(size: number | string): void {
+    this.pageSize.set(Number(size) || 25);
+    this.currentPage.set(1);
+  }
+
+  goToPage(page: number): void {
+    this.currentPage.set(Math.min(Math.max(1, page), this.totalPages()));
+  }
+
   toggleFilterCategory(id: string): void {
+    this.currentPage.set(1);
     const target = id && id.trim() ? id.trim() : 'all';
     if (this.selectedCategory() === target) {
       this.selectedCategory.set('all');
@@ -142,6 +162,23 @@ export class AdminProducts {
         matchesSearch(q, p.name, p.sku, p.category);
       return matchCat && matchQuery;
     });
+  });
+
+  protected readonly totalItems = computed(() => this.filteredProducts().length);
+  protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalItems() / this.pageSize())));
+  /** Silme ya da süzme sonrası sayfa sayısı azalırsa son sayfada kalınır. */
+  protected readonly safeCurrentPage = computed(() => Math.min(this.currentPage(), this.totalPages()));
+  protected readonly startIndex = computed(() => (this.safeCurrentPage() - 1) * this.pageSize());
+  protected readonly endIndex = computed(() => Math.min(this.startIndex() + this.pageSize(), this.totalItems()));
+  protected readonly paginatedProducts = computed(() =>
+    this.filteredProducts().slice(this.startIndex(), this.startIndex() + this.pageSize()),
+  );
+  protected readonly visiblePages = computed<number[]>(() => {
+    const total = this.totalPages();
+    let start = Math.max(1, this.safeCurrentPage() - 2);
+    const end = Math.min(total, start + 4);
+    start = Math.max(1, end - 4);
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   });
 
   // Drawer & Form
