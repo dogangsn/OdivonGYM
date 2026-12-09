@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { Observable, Subject, firstValueFrom } from 'rxjs';
+import { Observable, Subject, firstValueFrom, startWith, switchMap } from 'rxjs';
 import { AccountingApi } from '../../core/api/accounting.api';
 import { ListCache, TenantListCache } from '../../core/api/list-cache';
 import { tenantReload } from '../../core/api/unwrap';
@@ -43,8 +43,23 @@ export class AdminAccountingService {
     return this.entries.watch(this.profile$);
   }
 
+  /** Bumped after our own writes so open period lists fetch again. */
+  private readonly written$ = new Subject<void>();
+
+  /**
+   * Only the entries dated in [from, to): the server reads just that period (≈ one read per
+   * entry in it) instead of the whole collection. Fetched again after our own writes.
+   */
+  watchRange(from: Date, to: Date): Observable<AccountingEntry[]> {
+    return this.written$.pipe(
+      startWith(undefined),
+      switchMap(() => this.api.range(from, to)),
+    );
+  }
+
   private entriesChanged(): void {
     void this.entries.current(this.auth.profile()?.tenantId)?.refresh();
+    this.written$.next();
   }
 
   async addEntry(input: CreateAccountingEntryInput): Promise<string> {

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { concat, of, switchMap } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,7 +9,7 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
 import { ReportChurn } from './report-churn';
 import { ReportOccupancy } from './report-occupancy';
 import { ReportBranches } from './report-branches';
-import { formatMoney, formatDateTime, sortDesc, formatDate } from '../../shared/ui/ui-utils';
+import { formatMoney, formatDateTime, sortDesc, formatDate, toMillis } from '../../shared/ui/ui-utils';
 import { AdminShopService } from '../shop/admin-shop.service';
 import { AdminAccountingService } from '../accounting/admin-accounting.service';
 import { AdminMembersService } from '../members/admin-members.service';
@@ -32,6 +33,15 @@ const PAYMENT_ICON: Record<string, string> = {
   transfer: 'account_balance',
   wallet: 'wallet',
 };
+
+/** Rapor döneminin sunucudan istenecek aralığı (isDateInRange ile aynı sınırlar); "Tümü" için null. */
+function reportRange(range: DateFilterRange, now = new Date()): { from: Date; to: Date } | null {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (range === 'today') return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate()), to: tomorrow };
+  if (range === 'this_month') return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: tomorrow };
+  if (range === 'last_30_days') return { from: new Date(now.getTime() - 30 * 86_400_000), to: tomorrow };
+  return null;
+}
 
 @Component({
   selector: 'app-admin-reports',
@@ -62,7 +72,16 @@ export class AdminReports {
 
   // 1. Data Signals
   private readonly salesData = toSignal(this.shopService.watchSales(), { initialValue: null });
-  private readonly accountingData = toSignal(this.accountingService.watchEntries(), { initialValue: null });
+  /** Seçili dönemin kayıtları sunucudan yalnızca o dönem için okunur; "Tümü" bütün listeyi kullanır. */
+  private readonly accountingData = toSignal(
+    toObservable(this.dateRange).pipe(
+      switchMap((range) => {
+        const r = reportRange(range);
+        return concat(of(null), r ? this.accountingService.watchRange(r.from, r.to) : this.accountingService.watchEntries());
+      }),
+    ),
+    { initialValue: null },
+  );
   private readonly membersData = toSignal(this.membersService.watchMembers(), { initialValue: null });
   private readonly accessLogsData = toSignal(this.accessService.watchLogs(), { initialValue: null });
 
@@ -91,7 +110,7 @@ export class AdminReports {
   protected readonly filteredEntries = computed(() => {
     const list = this.accountingData() ?? [];
     return list.filter((e) => {
-      const entryTime = e.entryDate?.toMillis?.() || e.createdAt?.toMillis?.() || 0;
+      const entryTime = toMillis(e.entryDate) || toMillis(e.createdAt);
       return this.isDateInRange(entryTime);
     });
   });
@@ -183,7 +202,7 @@ export class AdminReports {
   protected readonly allSales = computed(() => {
     const list = this.salesData() ?? [];
     return sortDesc(list, (s) => s.saleDate).filter((s) => {
-      const saleTime = s.saleDate?.toMillis?.() || s.createdAt?.toMillis?.() || 0;
+      const saleTime = toMillis(s.saleDate) || toMillis(s.createdAt);
       return this.isDateInRange(saleTime);
     });
   });
@@ -247,7 +266,7 @@ export class AdminReports {
   protected readonly turnstileLogs = computed(() => {
     const list = this.accessLogsData() ?? [];
     return list.filter((log) => {
-      const logTime = log.timestamp?.toMillis?.() || 0;
+      const logTime = toMillis(log.timestamp);
       return this.isDateInRange(logTime);
     });
   });

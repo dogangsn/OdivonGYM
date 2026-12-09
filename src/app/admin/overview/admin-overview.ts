@@ -34,6 +34,11 @@ interface QuickAction {
   link: string;
 }
 
+/** Bu ayın [başı, gelecek ayın başı) aralığı (yerel saat). */
+function thisMonthRange(now = new Date()): [Date, Date] {
+  return [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
+}
+
 @Component({
   selector: 'app-admin-overview',
   standalone: true,
@@ -441,7 +446,8 @@ export class AdminOverview {
     initialValue: [],
   });
   private readonly accountingEntries = toSignal(
-    this.permissions.can('accounting') ? this.accountingService.watchEntries() : of([]),
+    // Yalnızca bu ayın kayıtları okunur (bütün muhasebe geçmişi değil).
+    this.permissions.can('accounting') ? this.accountingService.watchRange(...thisMonthRange()) : of([]),
     { initialValue: [] },
   );
   private readonly accessLogs = toSignal(this.permissions.can('accessControl') ? this.accessService.watchLogs() : of([]), {

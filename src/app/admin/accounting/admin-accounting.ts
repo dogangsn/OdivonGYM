@@ -1,6 +1,7 @@
 import { memberMatches } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { concat, distinctUntilChanged, of, switchMap } from 'rxjs';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -10,7 +11,7 @@ import { AlertService } from '../../core/services/alert.service';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { SlideOver } from '../../shared/ui/slide-over';
 import { Field } from '../../shared/ui/field';
-import { firstError, formatDate, formatMoney, fromDateInput, sortDesc, toDateInput, todayInput } from '../../shared/ui/ui-utils';
+import { firstError, formatDate, formatDateTime, formatMoney, sortDesc, toDateTimeInput, todayInput } from '../../shared/ui/ui-utils';
 import { AccountingCategory, AdminAccountingService } from './admin-accounting.service';
 import { AccountingEntry } from '../../core/models/accounting-entry.model';
 import { AdminEInvoiceService } from '../e-invoice/admin-e-invoice.service';
@@ -25,6 +26,24 @@ import {
 import { GymBank } from '../../core/models/gym-bank.model';
 import { GymBankService } from '../../core/services/gym-bank.service';
 import { DailyCloseReminderService } from '../../core/services/daily-close-reminder.service';
+import {
+  EMPTY_LEDGER_FILTER,
+  LEDGER_METHOD_LABEL,
+  LEDGER_PRESETS,
+  LEDGER_SOURCE_LABEL,
+  LedgerFilter,
+  LedgerMethod,
+  LedgerPreset,
+  LedgerSource,
+  activeLedgerFilterCount,
+  fromDateTimeInput,
+  ledgerMethod,
+  ledgerFetchRange,
+  ledgerMoment,
+  ledgerSource,
+  matchesLedgerFilter,
+  presetRange,
+} from './ledger-filter';
 
 type MainTab = 'ledger' | 'daily-close' | 'analytics';
 type TypeFilter = 'all' | 'income' | 'expense';
@@ -68,14 +87,79 @@ export class AdminAccounting implements OnInit {
   protected readonly paymentLabel = PAYMENT_LABEL;
   protected readonly money = formatMoney;
   protected readonly date = formatDate;
+  protected readonly dateTime = formatDateTime;
 
   // -------------------------------------------------------------
   // TAB 1: LEDGER (KASA HAREKETLERİ)
   // -------------------------------------------------------------
-  protected readonly typeFilter = signal<TypeFilter>('all');
-  protected readonly monthFilter = signal('');
+  /** Formdaki (henüz uygulanmamış) filtre; "Filtrele" ile ledgerFilter'a geçer. Tür ve hazır aralıklar anında uygulanır. */
+  protected readonly draftFilter = signal<LedgerFilter>({ ...EMPTY_LEDGER_FILTER, ...presetRange('month') });
+  protected readonly ledgerFilter = signal<LedgerFilter>({ ...EMPTY_LEDGER_FILTER, ...presetRange('month') });
+  protected readonly typeFilter = computed(() => this.ledgerFilter().type);
+  protected readonly activePreset = signal<LedgerPreset | ''>('month');
+  protected readonly filterPanelOpen = signal(true);
+  protected readonly presets = LEDGER_PRESETS;
+  protected readonly methodOptions = (Object.keys(LEDGER_METHOD_LABEL) as LedgerMethod[]).map((id) => ({
+    id,
+    label: LEDGER_METHOD_LABEL[id],
+  }));
+  protected readonly sourceOptions = (Object.keys(LEDGER_SOURCE_LABEL) as LedgerSource[]).map((id) => ({
+    id,
+    label: LEDGER_SOURCE_LABEL[id],
+  }));
+  protected readonly methodLabel = (raw: unknown): string => {
+    const m = ledgerMethod(raw);
+    return m === 'none' ? '—' : m === 'other' ? String(raw) : LEDGER_METHOD_LABEL[m];
+  };
+  protected readonly sourceLabel = (e: AccountingEntry): string => LEDGER_SOURCE_LABEL[ledgerSource(e)];
+  protected readonly moment = ledgerMoment;
 
-  private readonly data = toSignal(this.service.watchEntries(), { initialValue: null });
+  /**
+   * Firestore okumasını azaltmak için: seçili tarih aralığındaki kayıtlar sunucudan yalnızca o
+   * dönem için okunur (varsayılan "Bu ay"). Tarih seçilmezse ya da aralık 400 günü aşarsa tüm
+   * kayıtlar (paylaşılan liste) kullanılır.
+   */
+  private readonly rangeKey = computed(() => {
+    const f = this.ledgerFilter();
+    return ledgerFetchRange(f.from, f.to);
+  });
+  protected readonly readsAllEntries = computed(() => this.rangeKey() === null);
+  private readonly data = toSignal(
+    toObservable(this.rangeKey).pipe(
+      distinctUntilChanged((a, b) => a?.from.getTime() === b?.from.getTime() && a?.to.getTime() === b?.to.getTime()),
+      switchMap((range) =>
+        concat(of(null), range ? this.service.watchRange(range.from, range.to) : this.service.watchEntries()),
+      ),
+    ),
+    { initialValue: null },
+  );
+
+  // Sayfalama (filtrelenmiş liste tarayıcıda, ekranda bir sayfası gösterilir)
+  protected readonly pageSizeOptions = [10, 25, 50, 100];
+  protected readonly pageSize = signal(25);
+  protected readonly currentPage = signal(1);
+  protected readonly totalItems = computed(() => this.visible().length);
+  protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalItems() / this.pageSize())));
+  protected readonly safeCurrentPage = computed(() => Math.min(this.currentPage(), this.totalPages()));
+  protected readonly startIndex = computed(() => (this.safeCurrentPage() - 1) * this.pageSize());
+  protected readonly endIndex = computed(() => Math.min(this.startIndex() + this.pageSize(), this.totalItems()));
+  protected readonly pagedEntries = computed(() => this.visible().slice(this.startIndex(), this.startIndex() + this.pageSize()));
+  protected readonly visiblePages = computed<number[]>(() => {
+    const total = this.totalPages();
+    let start = Math.max(1, this.safeCurrentPage() - 2);
+    const end = Math.min(total, start + 4);
+    start = Math.max(1, end - 4);
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  });
+
+  protected onPageSizeChange(size: number | string): void {
+    this.pageSize.set(Number(size) || 25);
+    this.currentPage.set(1);
+  }
+
+  protected goToPage(page: number): void {
+    this.currentPage.set(Math.min(Math.max(1, page), this.totalPages()));
+  }
   protected readonly categories = toSignal(this.service.watchCategories(), { initialValue: [] as AccountingCategory[] });
 
   // E-Fatura & Üye Entegrasyonu
@@ -104,7 +188,7 @@ export class AdminAccounting implements OnInit {
     amount: [0, [Validators.required, Validators.min(0.01)]],
     category: ['', [Validators.required]],
     description: ['', [Validators.required]],
-    entryDate: [todayInput(), [Validators.required]],
+    entryDate: [toDateTimeInput(new Date()), [Validators.required]],
     paymentMethod: ['cash'],
     notes: [''],
     // Fatura Alanları
@@ -197,26 +281,144 @@ export class AdminAccounting implements OnInit {
   // --- LEDGER COMPUTEDS ---
   protected readonly entries = computed(() => {
     const list = this.data();
-    return list && sortDesc(list, (e) => e.entryDate);
+    return list && sortDesc(list, (e) => ledgerMoment(e));
   });
 
-  private readonly inMonth = computed(() => {
-    const month = this.monthFilter();
-    const list = this.entries() ?? [];
-    return month ? list.filter((e) => toDateInput(e.entryDate).startsWith(month)) : list;
+  /** Tür hariç tüm filtreler: KPI kartları gelir, gider ve neti birlikte gösterir. */
+  private readonly filteredAnyType = computed(() => {
+    const f = this.ledgerFilter();
+    return (this.entries() ?? []).filter((e) => matchesLedgerFilter(e, f, true));
   });
 
   protected readonly visible = computed(() => {
     const type = this.typeFilter();
-    return type === 'all' ? this.inMonth() : this.inMonth().filter((e) => e.type === type);
+    return type === 'all' ? this.filteredAnyType() : this.filteredAnyType().filter((e) => e.type === type);
   });
 
   protected readonly totals = computed(() => {
     let income = 0;
     let expense = 0;
-    for (const e of this.inMonth()) e.type === 'income' ? (income += e.amount) : (expense += e.amount);
+    for (const e of this.filteredAnyType()) e.type === 'income' ? (income += e.amount) : (expense += e.amount);
     return { income, expense, net: income - expense };
   });
+
+  protected readonly visibleTotal = computed(() =>
+    this.visible().reduce((sum, e) => sum + (e.type === 'income' ? e.amount : -e.amount), 0),
+  );
+
+  /** Ödeme yöntemine göre özet (filtrelenmiş kayıtlar). */
+  protected readonly methodSummary = computed(() => {
+    const map = new Map<LedgerMethod, { income: number; expense: number; count: number }>();
+    for (const e of this.visible()) {
+      const m = ledgerMethod(e.paymentMethod);
+      const row = map.get(m) ?? { income: 0, expense: 0, count: 0 };
+      e.type === 'income' ? (row.income += e.amount) : (row.expense += e.amount);
+      row.count++;
+      map.set(m, row);
+    }
+    return this.methodOptions.filter((o) => map.has(o.id)).map((o) => ({ ...o, ...map.get(o.id)! }));
+  });
+
+  protected readonly filterCategoryOptions = computed(() => {
+    const names = new Set<string>();
+    for (const c of this.categories()) if (c.name) names.add(c.name);
+    for (const e of this.entries() ?? []) if (e.category) names.add(e.category);
+    return [...names].sort((a, b) => a.localeCompare(b, 'tr'));
+  });
+
+  /** Tarih aralığı her zaman seçili (varsayılan "Bu ay"), rozet yalnızca diğer filtreleri sayar. */
+  protected readonly activeFilterCount = computed(() =>
+    activeLedgerFilterCount({ ...this.ledgerFilter(), from: '', to: '' }),
+  );
+  protected readonly draftDirty = computed(
+    () => JSON.stringify(this.draftFilter()) !== JSON.stringify(this.ledgerFilter()),
+  );
+
+  protected patchDraft(patch: Partial<LedgerFilter>): void {
+    this.draftFilter.update((f) => ({ ...f, ...patch }));
+    if ('from' in patch || 'to' in patch) this.activePreset.set('');
+  }
+
+  protected amountValue(v: unknown): number | null {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  protected applyFilter(): void {
+    this.currentPage.set(1);
+    const f = { ...this.draftFilter() };
+    if (f.from && f.to && f.from > f.to) [f.from, f.to] = [f.to, f.from];
+    this.draftFilter.set(f);
+    this.ledgerFilter.set({ ...f });
+  }
+
+  protected setType(type: TypeFilter): void {
+    this.currentPage.set(1);
+    this.draftFilter.update((f) => ({ ...f, type }));
+    this.ledgerFilter.update((f) => ({ ...f, type }));
+  }
+
+  protected applyPreset(preset: LedgerPreset): void {
+    this.currentPage.set(1);
+    const range = presetRange(preset);
+    this.draftFilter.update((f) => ({ ...f, ...range }));
+    this.ledgerFilter.update((f) => ({ ...f, ...range }));
+    this.activePreset.set(preset);
+  }
+
+  protected clearDates(): void {
+    this.currentPage.set(1);
+    this.draftFilter.update((f) => ({ ...f, from: '', to: '' }));
+    this.ledgerFilter.update((f) => ({ ...f, from: '', to: '' }));
+    this.activePreset.set('');
+  }
+
+  protected resetFilters(): void {
+    this.currentPage.set(1);
+    const month = presetRange('month');
+    this.draftFilter.set({ ...EMPTY_LEDGER_FILTER, ...month });
+    this.ledgerFilter.set({ ...EMPTY_LEDGER_FILTER, ...month });
+    this.activePreset.set('month');
+  }
+
+  protected exportLedgerCsv(): void {
+    const rows = this.visible();
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    let csv = 'Tarih;Saat;Tür;Açıklama;Kategori;Ödeme Yöntemi;Kaynak;Tutar (TL);Alıcı;Fatura No;Not\r\n';
+    for (const e of rows) {
+      const d = ledgerMoment(e);
+      const day = d ? `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}` : '';
+      const time = d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
+      const amount = (e.type === 'income' ? e.amount : -e.amount).toFixed(2).replace('.', ',');
+      csv +=
+        [
+          day,
+          time,
+          e.type === 'income' ? 'Gelir' : 'Gider',
+          esc(e.description),
+          esc(e.category),
+          esc(this.methodLabel(e.paymentMethod)),
+          esc(this.sourceLabel(e)),
+          amount,
+          esc(e.recipientName),
+          esc(e.invoiceNumber),
+          esc(e.notes),
+        ].join(';') + '\r\n';
+    }
+    const f = this.ledgerFilter();
+    const range = f.from || f.to ? `${f.from || 'basi'}_${f.to || 'bugun'}` : 'tum-zamanlar';
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `Kasa_Defteri_${range}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
 
   protected categoryOptions(): string[] {
     const selectedType = this.form.controls.type.value;
@@ -377,7 +579,7 @@ export class AdminAccounting implements OnInit {
       amount: entry?.amount ?? 0,
       category: entry?.category ?? '',
       description: entry?.description ?? '',
-      entryDate: entry ? toDateInput(entry.entryDate) : todayInput(),
+      entryDate: toDateTimeInput((entry && ledgerMoment(entry)) || new Date()),
       paymentMethod: entry?.paymentMethod ?? 'cash',
       notes: entry?.notes ?? '',
       invoiceNumber: entry?.invoiceNumber ?? '',
@@ -471,7 +673,7 @@ export class AdminAccounting implements OnInit {
         amount: v.amount,
         category: v.category.trim(),
         description: v.description.trim(),
-        entryDate: fromDateInput(v.entryDate),
+        entryDate: fromDateTimeInput(v.entryDate),
         paymentMethod: (v.paymentMethod || undefined) as AccountingEntry['paymentMethod'],
         notes: v.notes.trim(),
         invoiceId: createdInvoiceId,

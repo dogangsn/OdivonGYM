@@ -125,13 +125,13 @@
         </div>
       </div>
 
-      <!-- Filters Toolbar -->
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="flex flex-wrap gap-2">
+      <!-- Filters -->
+      <div class="odv-card p-4 space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
           @for (f of filters; track f.id) {
             <button
               type="button"
-              (click)="typeFilter.set(f.id)"
+              (click)="setType(f.id)"
               class="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors"
               [class]="
                 typeFilter() === f.id
@@ -142,16 +142,123 @@
               {{ f.label }}
             </button>
           }
+          <span class="w-px h-6 bg-slate-200 dark:bg-slate-700 mx-1 hidden sm:block"></span>
+          @for (p of presets; track p.id) {
+            <button
+              type="button"
+              (click)="applyPreset(p.id)"
+              class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors border"
+              [class]="
+                activePreset() === p.id
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800'
+                  : 'bg-transparent text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+              "
+            >
+              {{ p.label }}
+            </button>
+          }
+          @if (ledgerFilter().from || ledgerFilter().to) {
+            <button type="button" class="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer border border-slate-200 dark:border-slate-700 bg-transparent text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800" (click)="clearDates()">
+              Tüm zamanlar
+            </button>
+          }
+          <div class="ml-auto flex items-center gap-2">
+            <button type="button" class="odv-btn-soft" (click)="filterPanelOpen.set(!filterPanelOpen())">
+              <mat-icon class="icon-size-4">tune</mat-icon>
+              <span>Detaylı filtre</span>
+              @if (activeFilterCount() > 0) {
+                <span class="ml-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-indigo-600 text-white text-[10px] font-black">{{ activeFilterCount() }}</span>
+              }
+            </button>
+            <button type="button" class="odv-btn-soft" (click)="exportLedgerCsv()" [disabled]="visible().length === 0" title="Filtrelenmiş kayıtları CSV (Excel) olarak indir">
+              <mat-icon class="icon-size-4">file_download</mat-icon>
+              <span>CSV</span>
+            </button>
+          </div>
         </div>
-        <input
-          type="month"
-          class="odv-input !w-auto"
-          [ngModel]="monthFilter()"
-          (ngModelChange)="monthFilter.set($event)"
-          aria-label="Ay filtresi"
-        />
-        @if (monthFilter()) {
-          <button type="button" class="odv-btn-soft" (click)="monthFilter.set('')">Tüm zamanlar</button>
+
+        @if (filterPanelOpen()) {
+          <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 items-end pt-3 border-t border-slate-100 dark:border-slate-800">
+            <label class="block">
+              <span class="text-[11px] font-bold text-slate-500">Başlangıç</span>
+              <input class="odv-input mt-1 w-full" type="date" [ngModel]="draftFilter().from" (ngModelChange)="patchDraft({ from: $event })" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-bold text-slate-500">Bitiş</span>
+              <input class="odv-input mt-1 w-full" type="date" [ngModel]="draftFilter().to" (ngModelChange)="patchDraft({ to: $event })" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-bold text-slate-500">Ödeme yöntemi</span>
+              <select class="odv-input mt-1 w-full" [ngModel]="draftFilter().method" (ngModelChange)="patchDraft({ method: $event })">
+                <option value="">Tümü</option>
+                @for (m of methodOptions; track m.id) { <option [value]="m.id">{{ m.label }}</option> }
+              </select>
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-bold text-slate-500">Kategori</span>
+              <select class="odv-input mt-1 w-full" [ngModel]="draftFilter().category" (ngModelChange)="patchDraft({ category: $event })">
+                <option value="">Tümü</option>
+                @for (c of filterCategoryOptions(); track c) { <option [value]="c">{{ c }}</option> }
+              </select>
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-bold text-slate-500">Kaynak</span>
+              <select class="odv-input mt-1 w-full" [ngModel]="draftFilter().source" (ngModelChange)="patchDraft({ source: $event })">
+                <option value="">Tümü</option>
+                @for (o of sourceOptions; track o.id) { <option [value]="o.id">{{ o.label }}</option> }
+              </select>
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-bold text-slate-500">Min. tutar (₺)</span>
+              <input class="odv-input mt-1 w-full" type="number" min="0" step="0.01" placeholder="0"
+                     [ngModel]="draftFilter().minAmount" (ngModelChange)="patchDraft({ minAmount: amountValue($event) })" (keyup.enter)="applyFilter()" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-bold text-slate-500">Maks. tutar (₺)</span>
+              <input class="odv-input mt-1 w-full" type="number" min="0" step="0.01" placeholder="∞"
+                     [ngModel]="draftFilter().maxAmount" (ngModelChange)="patchDraft({ maxAmount: amountValue($event) })" (keyup.enter)="applyFilter()" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] font-bold text-slate-500">Ara</span>
+              <input class="odv-input mt-1 w-full" type="search" placeholder="açıklama, alıcı, fatura no…"
+                     [ngModel]="draftFilter().text" (ngModelChange)="patchDraft({ text: $event })" (keyup.enter)="applyFilter()" />
+            </label>
+            <div class="col-span-2 md:col-span-4 xl:col-span-8 flex flex-wrap items-center gap-2">
+              <span class="text-xs text-slate-500 dark:text-slate-400">
+                {{ visible().length }} kayıt · Net <strong class="text-slate-700 dark:text-slate-200">{{ money(visibleTotal()) }}</strong>
+              </span>
+              @if (activeFilterCount() > 0) {
+                <button type="button" class="odv-btn-soft ml-auto" (click)="resetFilters()">
+                  <mat-icon class="icon-size-4">filter_alt_off</mat-icon>
+                  <span>Temizle</span>
+                </button>
+              }
+              <button type="button" class="odv-btn-primary" [class.ml-auto]="activeFilterCount() === 0" (click)="applyFilter()">
+                <mat-icon class="icon-size-4">search</mat-icon>
+                <span>Filtrele</span>
+                @if (draftDirty()) { <span class="w-2 h-2 rounded-full bg-amber-300"></span> }
+              </button>
+            </div>
+          </div>
+        }
+
+        @if (readsAllEntries()) {
+          <p class="m-0 text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
+            <mat-icon class="icon-size-3.5">info</mat-icon>
+            Başlangıç tarihi yok ya da aralık 400 günden uzun: tüm kayıtlar okunuyor. Daha hızlı ve ucuz liste için bir dönem seçin.
+          </p>
+        }
+        @if (methodSummary().length > 1) {
+          <div class="flex flex-wrap gap-2 pt-1">
+            @for (m of methodSummary(); track m.id) {
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                <span class="font-bold text-slate-800 dark:text-slate-100">{{ m.label }}</span>
+                <span>({{ m.count }})</span>
+                @if (m.income) { <span class="text-emerald-600 dark:text-emerald-400">+{{ money(m.income) }}</span> }
+                @if (m.expense) { <span class="text-rose-600 dark:text-rose-400">−{{ money(m.expense) }}</span> }
+              </span>
+            }
+          </div>
         }
       </div>
 
@@ -162,6 +269,9 @@
         } @else if (visible().length === 0) {
           <div class="py-16 text-center">
             <p class="text-sm text-slate-500 dark:text-slate-400 m-0">Bu görünümde kayıt yok.</p>
+            @if (activeFilterCount() > 0) {
+              <button type="button" class="odv-btn-soft mt-4 mr-2" (click)="resetFilters()">Filtreleri temizle</button>
+            }
             <button type="button" class="odv-btn-soft mt-4" (click)="openForm()">+ Kayıt Ekle</button>
           </div>
         } @else {
@@ -169,7 +279,7 @@
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
-                  <th class="odv-th">Tarih</th>
+                  <th class="odv-th">Tarih / Saat</th>
                   <th class="odv-th">Açıklama</th>
                   <th class="odv-th">Kategori</th>
                   <th class="odv-th">Ödeme Yöntemi</th>
@@ -178,9 +288,9 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm">
-                @for (e of visible(); track e.id) {
+                @for (e of pagedEntries(); track e.id) {
                   <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
-                    <td class="odv-td text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ date(e.entryDate) }}</td>
+                    <td class="odv-td text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ dateTime(moment(e)) }}</td>
                     <td class="odv-td">
                       <div class="flex items-center gap-2">
                         <p class="font-semibold text-slate-900 dark:text-white m-0">{{ e.description }}</p>
@@ -206,7 +316,10 @@
                         {{ e.category }}
                       </span>
                     </td>
-                    <td class="odv-td text-slate-600 dark:text-slate-300">{{ e.paymentMethod ? paymentLabel[e.paymentMethod] : '—' }}</td>
+                    <td class="odv-td text-slate-600 dark:text-slate-300">
+                      {{ methodLabel(e.paymentMethod) }}
+                      <p class="text-[10px] text-slate-400 m-0">{{ sourceLabel(e) }}</p>
+                    </td>
                     <td
                       class="odv-td text-right font-bold whitespace-nowrap font-mono"
                       [class]="e.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'"
@@ -230,6 +343,52 @@
                 }
               </tbody>
             </table>
+          </div>
+
+          <!-- Sayfalama -->
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800">
+            <p class="text-xs text-slate-500 dark:text-slate-400 m-0">
+              <strong class="text-slate-700 dark:text-slate-300">{{ startIndex() + 1 }}–{{ endIndex() }}</strong>
+              / {{ totalItems() }} kayıt
+            </p>
+            <div class="flex items-center gap-3">
+              <div class="flex items-center gap-2">
+                <label class="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">Sayfa Başına:</label>
+                <select [ngModel]="pageSize()" (ngModelChange)="onPageSizeChange($event)"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer shadow-2xs">
+                  @for (sz of pageSizeOptions; track sz) {
+                    <option [value]="sz">{{ sz }}</option>
+                  }
+                </select>
+              </div>
+              <div class="flex items-center gap-1">
+                <button type="button" (click)="goToPage(1)" [disabled]="safeCurrentPage() === 1" title="İlk Sayfa"
+                  class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+                  <mat-icon class="icon-size-4">first_page</mat-icon>
+                </button>
+                <button type="button" (click)="goToPage(safeCurrentPage() - 1)" [disabled]="safeCurrentPage() === 1" title="Önceki Sayfa"
+                  class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+                  <mat-icon class="icon-size-4">chevron_left</mat-icon>
+                </button>
+                @for (n of visiblePages(); track n) {
+                  <button type="button" (click)="goToPage(n)"
+                    class="min-w-8 h-8 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs flex items-center justify-center"
+                    [class]="safeCurrentPage() === n
+                      ? 'bg-indigo-600 text-white'
+                      : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'">
+                    {{ n }}
+                  </button>
+                }
+                <button type="button" (click)="goToPage(safeCurrentPage() + 1)" [disabled]="safeCurrentPage() === totalPages()" title="Sonraki Sayfa"
+                  class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+                  <mat-icon class="icon-size-4">chevron_right</mat-icon>
+                </button>
+                <button type="button" (click)="goToPage(totalPages())" [disabled]="safeCurrentPage() === totalPages()" title="Son Sayfa"
+                  class="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+                  <mat-icon class="icon-size-4">last_page</mat-icon>
+                </button>
+              </div>
+            </div>
           </div>
         }
       </div>
@@ -709,8 +868,8 @@
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <app-field label="Tarih" [required]="true" [error]="err('entryDate', { required: 'Tarih gerekli.' })">
-        <input type="date" formControlName="entryDate" class="odv-input font-mono" />
+      <app-field label="Tarih / Saat" [required]="true" [error]="err('entryDate', { required: 'Tarih gerekli.' })">
+        <input type="datetime-local" formControlName="entryDate" class="odv-input font-mono" />
       </app-field>
       <app-field label="Ödeme Yöntemi">
         <select formControlName="paymentMethod" class="odv-select">

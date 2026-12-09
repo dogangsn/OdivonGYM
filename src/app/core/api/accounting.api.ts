@@ -30,6 +30,16 @@ export class AccountingApi {
     return allPages<AccountingEntry>(this.api, '/gym/accounting');
   }
 
+  /**
+   * Entries dated in [from, to) only (server reads just that period; max 400 days). Screens that
+   * show one period use this instead of loading every entry the gym ever wrote.
+   */
+  range(from: Date, to: Date) {
+    return this.api
+      .get<AccountingEntry[]>('/gym/accounting/range', { from: from.toISOString(), to: to.toISOString() })
+      .pipe(map((r) => unwrapList<AccountingEntry>(r.data)));
+  }
+
   /** Entries written since the cursor (deletions included). */
   changes(since: string) {
     return fetchChanges<AccountingEntry>(this.api, '/gym/accounting/changes', since);
