@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { Observable, Subject, firstValueFrom, startWith, switchMap } from 'rxjs';
-import { AccountingApi } from '../../core/api/accounting.api';
+import { AccountingApi, AccountingTotals } from '../../core/api/accounting.api';
 import { ListCache, TenantListCache } from '../../core/api/list-cache';
 import { tenantReload } from '../../core/api/unwrap';
 import { AuthService } from '../../core/auth/auth.service';
@@ -54,6 +54,14 @@ export class AdminAccountingService {
     return this.written$.pipe(
       startWith(undefined),
       switchMap(() => this.api.range(from, to)),
+    );
+  }
+
+  /** Bu zamana kadarki toplamlar (aylık özet sayaçlarından, kayıt okumadan); kendi yazımızdan sonra tazelenir. */
+  watchTotals(): Observable<AccountingTotals> {
+    return this.written$.pipe(
+      startWith(undefined),
+      switchMap(() => this.api.totals()),
     );
   }
 

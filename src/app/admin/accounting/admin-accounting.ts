@@ -1,7 +1,7 @@
 import { memberMatches } from '../../core/search/search-text';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { concat, distinctUntilChanged, of, switchMap } from 'rxjs';
+import { catchError, concat, distinctUntilChanged, of, switchMap } from 'rxjs';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -93,10 +93,10 @@ export class AdminAccounting implements OnInit {
   // TAB 1: LEDGER (KASA HAREKETLERİ)
   // -------------------------------------------------------------
   /** Formdaki (henüz uygulanmamış) filtre; "Filtrele" ile ledgerFilter'a geçer. Tür ve hazır aralıklar anında uygulanır. */
-  protected readonly draftFilter = signal<LedgerFilter>({ ...EMPTY_LEDGER_FILTER, ...presetRange('month') });
-  protected readonly ledgerFilter = signal<LedgerFilter>({ ...EMPTY_LEDGER_FILTER, ...presetRange('month') });
+  protected readonly draftFilter = signal<LedgerFilter>({ ...EMPTY_LEDGER_FILTER, ...presetRange('today') });
+  protected readonly ledgerFilter = signal<LedgerFilter>({ ...EMPTY_LEDGER_FILTER, ...presetRange('today') });
   protected readonly typeFilter = computed(() => this.ledgerFilter().type);
-  protected readonly activePreset = signal<LedgerPreset | ''>('month');
+  protected readonly activePreset = signal<LedgerPreset | ''>('today');
   protected readonly filterPanelOpen = signal(true);
   protected readonly presets = LEDGER_PRESETS;
   protected readonly methodOptions = (Object.keys(LEDGER_METHOD_LABEL) as LedgerMethod[]).map((id) => ({
@@ -116,7 +116,7 @@ export class AdminAccounting implements OnInit {
 
   /**
    * Firestore okumasını azaltmak için: seçili tarih aralığındaki kayıtlar sunucudan yalnızca o
-   * dönem için okunur (varsayılan "Bu ay"). Tarih seçilmezse ya da aralık 400 günü aşarsa tüm
+   * dönem için okunur (varsayılan "Bugün"). Tarih seçilmezse ya da aralık 400 günü aşarsa tüm
    * kayıtlar (paylaşılan liste) kullanılır.
    */
   private readonly rangeKey = computed(() => {
@@ -133,6 +133,11 @@ export class AdminAccounting implements OnInit {
     ),
     { initialValue: null },
   );
+
+  /** Bu zamana kadarki toplam (tüm kayıtları okumadan, sunucudaki aylık sayaçlardan). */
+  protected readonly allTimeTotals = toSignal(this.service.watchTotals().pipe(catchError(() => of(null))), {
+    initialValue: null,
+  });
 
   // Sayfalama (filtrelenmiş liste tarayıcıda, ekranda bir sayfası gösterilir)
   protected readonly pageSizeOptions = [10, 25, 50, 100];
@@ -326,7 +331,7 @@ export class AdminAccounting implements OnInit {
     return [...names].sort((a, b) => a.localeCompare(b, 'tr'));
   });
 
-  /** Tarih aralığı her zaman seçili (varsayılan "Bu ay"), rozet yalnızca diğer filtreleri sayar. */
+  /** Tarih aralığı her zaman seçili (varsayılan "Bugün"), rozet yalnızca diğer filtreleri sayar. */
   protected readonly activeFilterCount = computed(() =>
     activeLedgerFilterCount({ ...this.ledgerFilter(), from: '', to: '' }),
   );
@@ -376,10 +381,10 @@ export class AdminAccounting implements OnInit {
 
   protected resetFilters(): void {
     this.currentPage.set(1);
-    const month = presetRange('month');
-    this.draftFilter.set({ ...EMPTY_LEDGER_FILTER, ...month });
-    this.ledgerFilter.set({ ...EMPTY_LEDGER_FILTER, ...month });
-    this.activePreset.set('month');
+    const today = presetRange('today');
+    this.draftFilter.set({ ...EMPTY_LEDGER_FILTER, ...today });
+    this.ledgerFilter.set({ ...EMPTY_LEDGER_FILTER, ...today });
+    this.activePreset.set('today');
   }
 
   protected exportLedgerCsv(): void {

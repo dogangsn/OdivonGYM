@@ -22,6 +22,14 @@ export interface AccountingCategoryDto {
   type: 'income' | 'expense' | 'both';
 }
 
+export interface AccountingTotals {
+  ready: boolean;
+  income: number;
+  expense: number;
+  net: number;
+  months: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AccountingApi {
   private readonly api = inject(ApiClient);
@@ -38,6 +46,13 @@ export class AccountingApi {
     return this.api
       .get<AccountingEntry[]>('/gym/accounting/range', { from: from.toISOString(), to: to.toISOString() })
       .pipe(map((r) => unwrapList<AccountingEntry>(r.data)));
+  }
+
+  /** All-time totals from the monthly report counters (no entry reads). */
+  totals() {
+    return this.api
+      .get<AccountingTotals>('/gym/accounting/totals')
+      .pipe(map((r) => r.data));
   }
 
   /** Entries written since the cursor (deletions included). */

@@ -105,7 +105,7 @@
   @if (activeTab() === 'ledger') {
     <div class="space-y-6">
       <!-- KPI Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div class="odv-card p-5">
           <p class="m-0 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Toplam Gelir</p>
           <p class="m-0 mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-400">{{ money(totals().income) }}</p>
@@ -123,7 +123,30 @@
             {{ money(totals().net) }}
           </p>
         </div>
+        <div class="odv-card p-5 border-indigo-200/80 dark:border-indigo-800/60 bg-indigo-50/40 dark:bg-indigo-950/20">
+          <p class="m-0 text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300 flex items-center gap-1">
+            <mat-icon class="icon-size-3.5">savings</mat-icon>
+            Bu Zamana Kadar Net
+          </p>
+          @if (allTimeTotals(); as t) {
+            @if (t.ready) {
+              <p class="m-0 mt-1 text-2xl font-black" [class]="t.net >= 0 ? 'text-indigo-700 dark:text-indigo-300' : 'text-rose-600 dark:text-rose-400'">
+                {{ money(t.net) }}
+              </p>
+              <p class="m-0 mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Gelir <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ money(t.income) }}</span>
+                · Gider <span class="font-bold text-rose-600 dark:text-rose-400">{{ money(t.expense) }}</span>
+              </p>
+            } @else {
+              <p class="m-0 mt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">Hesaplanıyor…</p>
+              <p class="m-0 mt-1 text-[11px] text-slate-400">Özet sayaçları ilk kez hazırlanıyor, birkaç dakika içinde görünür.</p>
+            }
+          } @else {
+            <p class="m-0 mt-1 text-2xl font-black text-slate-300 dark:text-slate-600">—</p>
+          }
+        </div>
       </div>
+      <p class="m-0 -mt-3 text-[11px] text-slate-400 dark:text-slate-500">İlk üç kart filtrede seçili dönemi, son kart tüm zamanları gösterir.</p>
 
       <!-- Filters -->
       <div class="odv-card p-4 space-y-3">
