@@ -11,6 +11,8 @@ const DEFAULT_START_TIMEOUT_MS = 120_000;
 const COMMAND_TIMEOUT_MS = 30_000;
 /** Tüm kullanıcı listesini UDP ile okumak eski cihazlarda dakikalar sürebilir. */
 const LIST_TIMEOUT_MS = 15 * 60_000;
+/** Kapı kurallarını okumak (grup / zaman dilimi tabloları) onlarca ayrı cihaz çağrısıdır. */
+const ACCESS_INFO_TIMEOUT_MS = 2 * 60_000;
 /** ZK cihazlarının çoğu en çok 24 karakter ad saklar; Türkçe harfler ASCII'ye indirgenir. */
 const MAX_NAME_LENGTH = 24;
 
@@ -20,6 +22,7 @@ function createZkemkeeperComAdapter(device, credentials = {}, { spawnImpl = spaw
     credentials.sdkBridgePath ?? path.join(__dirname, '..', '..', 'vendor', 'zkemkeeper', 'zkemkeeper-bridge.exe'),
   );
   const startTimeoutMs = positiveInt(credentials.bridgeStartTimeoutMs, DEFAULT_START_TIMEOUT_MS);
+  const access = userAccess(credentials);
   let child = null;
   let startPromise = null;
   let connected = false;
@@ -212,6 +215,11 @@ function createZkemkeeperComAdapter(device, credentials = {}, { spawnImpl = spaw
       }));
     },
 
+    /** Cihazın kapı açma kurallarını yalnızca okur (bkz. köprüdeki AccessInfo). */
+    async accessInfo() {
+      return command('accessInfo', {}, ACCESS_INFO_TIMEOUT_MS);
+    },
+
     async deleteUser(userId) {
       await command('deleteUser', { enrollNumber: String(userId) });
       return { verified: (await this.getUser(userId)) === null };
@@ -243,12 +251,16 @@ function createZkemkeeperComAdapter(device, credentials = {}, { spawnImpl = spaw
         name: zkName(item.name) || userId,
         card: item.card ? String(item.card) : null,
         enabled: true,
+        ...access,
       });
       const after = data.user ?? (await this.getUser(userId));
       if (!after) return { verified: false, detail: 'cihazda kullanıcı bulunamadı' };
       const diffs = [];
       if (!after.enabled) diffs.push('kullanıcı pasif');
       if (item.card && normCard(after.card) !== normCard(item.card)) diffs.push(`kart "${after.card ?? ''}" ≠ "${item.card}"`);
+      // Eski köprü grup / zaman dilimi okumaz (undefined): o durumda karşılaştırılmaz.
+      if (access.group != null && after.group != null && Number(after.group) !== access.group) diffs.push(`grup ${after.group} ≠ ${access.group}`);
+      if (access.tzs != null && after.tzs != null && String(after.tzs) !== access.tzs) diffs.push(`zaman dilimi "${after.tzs}" ≠ "${access.tzs}"`);
       return diffs.length ? { verified: false, detail: diffs.join(', ') } : { verified: true };
     },
 
@@ -329,6 +341,21 @@ function directionFromAttState(attState, fallback) {
   return fallback === 'in' || fallback === 'out' ? fallback : null;
 }
 
+/**
+ * Cihaz ayarındaki `userGroup` / `userTzs`: yazılan her üye bu erişim grubuna ve zaman dilimine
+ * konur (eski üye takip programının üyelere atadığı değerler). Boşsa cihazdaki değere dokunulmaz.
+ */
+function userAccess(credentials = {}) {
+  const access = {};
+  const group = Number(credentials.userGroup);
+  if (credentials.userGroup !== undefined && credentials.userGroup !== null && credentials.userGroup !== '' && Number.isInteger(group) && group >= 0) {
+    access.group = group;
+  }
+  const tzs = stringOrNull(credentials.userTzs);
+  if (tzs) access.tzs = tzs;
+  return access;
+}
+
 function zkName(name) {
   const map = { ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' };
   return String(name ?? '')
@@ -359,4 +386,4 @@ function stringOrNull(value) {
   return String(value).trim() || null;
 }
 
-module.exports = { createZkemkeeperComAdapter, bridgeArgs, bridgeMessageToEvent, directionFromAttState, zkName };
+module.exports = { createZkemkeeperComAdapter, bridgeArgs, bridgeMessageToEvent, directionFromAttState, zkName, userAccess };

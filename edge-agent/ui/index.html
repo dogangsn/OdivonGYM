@@ -79,8 +79,14 @@
         <button class="ghost" id="uRead">Cihazdan oku</button>
         <button class="primary" id="uWrite">Cihaza yaz</button>
         <button class="ghost" id="uDelete" style="color:var(--err)">Cihazdan sil</button>
+        <button class="ghost hidden" id="uUseAccess">Bu grubu ve zaman dilimini tüm üyelere uygula</button>
       </div>
       <div class="msg" id="uMsg"></div>
+    </div>
+    <div class="card"><h2>Kapı açma kuralları</h2>
+      <p class="muted">Cihaz kişiyi "Doğrulandı" diye tanıyıp kapıyı açmıyorsa sebep genelde erişim grubudur: kapıyı yalnızca belirli gruplar açabilir. Bu düğme cihazdan yalnızca okur, hiçbir şey yazmaz. Eski bir üyeyi "Cihazdan oku" ile okuyup grubunu karşılaştırın.</p>
+      <div class="toolbar"><button class="ghost" id="uAccess">Cihazın kapı kurallarını oku</button></div>
+      <pre class="logs" id="uAccessBox" style="min-height:0;white-space:pre-wrap"></pre>
     </div>
     <div class="card"><h2>Agent'ın takip ettiği bitiş günleri</h2>
       <p class="muted">Bitiş gününü kendisi tutamayan cihazlarda (ZK) agent süresi dolan üyeyi ertesi gün 00:00'dan sonra en geç 5 dk içinde pasif yapar.</p>
@@ -210,6 +216,8 @@ const ZK_FIELDS = [
   ['skipHistory', 'Açılışta eski kayıtları okuma', 'check'], ['skipUsers', 'Açılışta üye listesini okuma (hızlı açılış)', 'check'],
   ['useAgentClock', 'Cihaz saati yanlış: geçişe bilgisayar saatini yaz', 'check'],
   ['bridgeStartTimeoutSec', 'Bağlantı bekleme süresi (sn)', 'number'],
+  ['userGroup', 'Üyelerin yazılacağı erişim grubu (boş = dokunma)', 'number'],
+  ['userTzs', 'Üyelerin zaman dilimi (cihazdan okunan değer, boş = dokunma)', 'text'],
 ];
 const YT_FIELDS = [['username', 'Kullanıcı adı', 'text'], ['password', 'Parola', 'password'], ['timeoutMs', 'Zaman aşımı (ms)', 'number']];
 function kindFor(host) {
@@ -253,6 +261,7 @@ $('saveCfg').onclick = async () => {
       const el = $(`f_${host}_${key}`.replace(/\W/g, '_')); if (!el) continue;
       if (type === 'check') c[key] = el.checked;
       else if (type === 'number') { const n = Number(el.value); if (key === 'bridgeStartTimeoutSec') c.bridgeStartTimeoutMs = Math.max(30, n || 120) * 1000; else if (el.value !== '') c[key] = n; else delete c[key]; }
+      else if (key === 'userTzs') { if (el.value.trim()) c[key] = el.value.trim(); else delete c[key]; }
       else if (el.value !== '' || key === 'driver') { if (key === 'driver' && el.value === '') delete c.driver; else c[key] = el.value; }
     }
     delete c.bridgeStartTimeoutSec;
@@ -298,7 +307,10 @@ $('uRead').onclick = async () => {
     if (!user) return uMsg('Bu üye cihazda yok.', false);
     $('uName').value = user.name || ''; $('uCard').value = user.card || ''; $('uEnabled').checked = user.enabled;
     $('uEnd').value = ymd(user.validEnd ?? validity?.validEnd);
-    uMsg(`Cihazda var: ${user.name || id}, ${user.enabled ? 'aktif' : 'pasif'}.`, true);
+    const accessText = user.group == null && !user.tzs ? '' : ` Grup: ${user.group ?? '-'}, zaman dilimi: ${user.tzs || '-'}.`;
+    lastReadAccess = user.group == null && !user.tzs ? null : { group: user.group, tzs: user.tzs || null };
+    $('uUseAccess').classList.toggle('hidden', !lastReadAccess);
+    uMsg(`Cihazda var: ${user.name || id}, ${user.enabled ? 'aktif' : 'pasif'}.${accessText}`, true);
   } catch (err) { uMsg(err.message, false); }
 };
 $('uWrite').onclick = async () => {
@@ -310,6 +322,37 @@ $('uWrite').onclick = async () => {
     else uMsg(`Cihaz yazdı ama doğrulanamadı: ${r.detail || ''}`, false);
     loadTracked();
   } catch (err) { uMsg(err.message, false); }
+};
+let lastReadAccess = null;
+$('uUseAccess').onclick = async () => {
+  const gate = (lastStatus?.devices || []).find((d) => d.gateId === $('uGate').value);
+  if (!gate || !lastReadAccess) return;
+  if (!confirm(`Bundan sonra bu cihaza yazılan her üye grup ${lastReadAccess.group ?? '-'} ve zaman dilimi "${lastReadAccess.tzs || '-'}" ile yazılsın mı? Cihazdaki diğer ayarlar değişmez.`)) return;
+  try {
+    const next = structuredClone(await api('/api/config'));
+    next.credentials ||= {};
+    const c = (next.credentials[gate.host] ||= { driver: 'zkemkeeper-com', machineNumber: 1, commKey: 0, skipHistory: true, bridgeStartTimeoutMs: 900000 });
+    if (lastReadAccess.group != null) c.userGroup = lastReadAccess.group; else delete c.userGroup;
+    if (lastReadAccess.tzs) c.userTzs = lastReadAccess.tzs; else delete c.userTzs;
+    cfg = await api('/api/config', { method: 'PUT', body: JSON.stringify(next) });
+    uMsg('Kaydedildi. Yeni yazılan ve güncellenen üyeler bu grupla yazılacak. Var olan bir üyeyi düzeltmek için onu "Cihaza yaz" ile tekrar yazın.', true);
+  } catch (err) { uMsg(err.message, false); }
+};
+$('uAccess').onclick = async () => {
+  const box = $('uAccessBox'); box.textContent = 'Okunuyor…';
+  try {
+    const a = await api(`/api/devices/${encodeURIComponent($('uGate').value)}/access`);
+    const lines = [
+      `Grup zaman dilimi kullanılıyor: ${a.useGroupTimeZone == null ? '?' : a.useGroupTimeZone ? 'evet' : 'hayır'}`,
+      `Kapıyı açabilen gruplar: ${a.unlockGroups || '-'}`,
+      ...(a.unlockCombinations || []).map((c) => `  Kombinasyon ${c.combination}: ${c.groups.filter(Boolean).join(' + ')}`),
+      'Grupların zaman dilimleri:',
+      ...(a.groups || []).map((g) => `  Grup ${g.group}: ${g.tzs || '-'}`),
+      'Zaman dilimleri:',
+      ...(a.timeZones || []).map((t) => `  ${t.index}: ${t.value || '-'}`),
+    ];
+    box.textContent = lines.join('\n');
+  } catch (err) { box.textContent = err.message; }
 };
 $('uDelete').onclick = async () => {
   const id = $('uId').value.trim(); if (!id) return uMsg('Üye no girin.', false);

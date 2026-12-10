@@ -298,6 +298,10 @@ class AgentRuntime {
         return { user, validity: local };
       }
       if (op === 'tracked') return { validity: this.store.validityFor(gateId) };
+      if (op === 'access') {
+        need('accessInfo');
+        return adapter.accessInfo();
+      }
       if (op === 'list') {
         need('listUsers');
         return { users: await adapter.listUsers(), validity: this.store.validityFor(gateId) };

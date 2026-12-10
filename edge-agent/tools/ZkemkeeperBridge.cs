@@ -266,14 +266,15 @@ internal static class ZkemkeeperBridge
             command.TryGetValue("id", out id);
             string cmd = Text(command, "cmd");
             string enroll = Normalize(Text(command, "enrollNumber"));
-            if (cmd != "listUsers" && enroll == null) throw new InvalidOperationException("enrollNumber zorunlu.");
+            if (cmd != "listUsers" && cmd != "accessInfo" && enroll == null) throw new InvalidOperationException("enrollNumber zorunlu.");
 
             object result;
             if (cmd == "getUser") { UserRecord found = ReadUser(enroll); result = new { found = found != null, user = Public(found) }; }
-            else if (cmd == "setUser") result = new { user = WriteUser(enroll, Text(command, "name"), Text(command, "card"), Flag(command, "enabled", true)) };
+            else if (cmd == "setUser") result = new { user = WriteUser(enroll, Text(command, "name"), Text(command, "card"), Flag(command, "enabled", true), OptionalInt(command, "group"), Normalize(Text(command, "tzs"))) };
             else if (cmd == "enableUser") result = new { user = EnableUser(enroll, Flag(command, "enabled", true)) };
             else if (cmd == "deleteUser") result = new { deleted = DeleteUser(enroll) };
             else if (cmd == "listUsers") { LoadUsers(); result = new { users = PublicUsers() }; }
+            else if (cmd == "accessInfo") result = AccessInfo();
             else throw new InvalidOperationException("Bilinmeyen komut: " + cmd);
             Emit(new { type = "result", id = id, ok = true, data = result });
         }
@@ -302,6 +303,10 @@ internal static class ZkemkeeperBridge
         public bool enabled;
         public int privilege;
         public string password;
+        /** Erişim grubu (kapıyı açabilen grup kombinasyonuna göre). Okunamazsa null. */
+        public int? group;
+        /** Kişinin zaman dilimi dizesi, cihazdan okunduğu gibi. Okunamazsa null. */
+        public string tzs;
     }
 
     /** Önce SSR (dize kimlik), olmazsa eski siyah-beyaz cihaz (sayı kimlik) arayüzü denenir. */
@@ -335,6 +340,30 @@ internal static class ZkemkeeperBridge
         {
             // kart alanı desteklenmiyor
         }
+        // Kart, son okunan kullanıcıya aittir; grup / zaman dilimi bu yüzden karttan sonra okunur.
+        int? group = null;
+        string tzs = null;
+        if (Int32.TryParse(enroll, out numeric))
+        {
+            try
+            {
+                int readGroup = 0;
+                if (Device.GetUserGroup(MachineNumber, numeric, ref readGroup)) group = readGroup;
+            }
+            catch
+            {
+                // grup desteklenmiyor
+            }
+            try
+            {
+                string readTzs = "";
+                if (Device.GetUserTZStr(MachineNumber, numeric, ref readTzs)) tzs = Normalize(readTzs);
+            }
+            catch
+            {
+                // zaman dilimi desteklenmiyor
+            }
+        }
         return new UserRecord
         {
             enrollNumber = enroll,
@@ -342,11 +371,17 @@ internal static class ZkemkeeperBridge
             card = card == "0" ? null : card,
             enabled = enabled,
             privilege = privilege,
-            password = password
+            password = password,
+            group = group,
+            tzs = tzs
         };
     }
 
-    private static UserRecord WriteUser(string enroll, string name, string card, bool enabled)
+    /**
+     * group / tzs verilirse kişi o erişim grubuna ve zaman dilimine de yazılır (eski programın
+     * üyelere atadığı değerler). Verilmezse cihazdaki değerlere dokunulmaz.
+     */
+    private static UserRecord WriteUser(string enroll, string name, string card, bool enabled, int? group, string tzs)
     {
         UserRecord existing = ReadUser(enroll);
         // Var olan parola, yetki ve (yeni kart verilmediyse) kart korunur; parmak izi/yüz şablonlarına dokunulmaz.
@@ -374,6 +409,18 @@ internal static class ZkemkeeperBridge
                 ok = Device.SetUserInfo(MachineNumber, numeric, finalName, password, privilege, enabled);
             }
             if (!ok) throw new InvalidOperationException("Cihaz kullanıcıyı yazmadı (hata " + LastError() + ").");
+            // Sonuç geri okumayla doğrulanır; burada başarısızlık kullanıcıyı yarım bırakmaz.
+            if (Int32.TryParse(enroll, out numeric))
+            {
+                if (group.HasValue)
+                {
+                    try { Device.SetUserGroup(MachineNumber, numeric, group.Value); } catch { }
+                }
+                if (tzs != null)
+                {
+                    try { Device.SetUserTZStr(MachineNumber, numeric, tzs); } catch { }
+                }
+            }
             Device.RefreshData(MachineNumber);
         }
         finally
@@ -406,7 +453,7 @@ internal static class ZkemkeeperBridge
         if (!ok)
         {
             // Bazı firmware'ler EnableUser desteklemez: aynı bilgilerle Enabled alanı yazılır.
-            return WriteUser(enroll, existing.name, existing.card, enabled);
+            return WriteUser(enroll, existing.name, existing.card, enabled, null, null);
         }
         Device.RefreshData(MachineNumber);
         return Public(ReadUser(enroll));
@@ -447,7 +494,81 @@ internal static class ZkemkeeperBridge
     private static UserRecord Public(UserRecord user)
     {
         if (user == null) return null;
-        return new UserRecord { enrollNumber = user.enrollNumber, name = user.name, card = user.card, enabled = user.enabled, privilege = user.privilege };
+        return new UserRecord { enrollNumber = user.enrollNumber, name = user.name, card = user.card, enabled = user.enabled, privilege = user.privilege, group = user.group, tzs = user.tzs };
+    }
+
+    /**
+     * Cihazın kapı açma kurallarını yalnızca okur: hangi grupların kapıyı açabildiği (kilit açma
+     * kombinasyonları), grupların zaman dilimleri ve zaman dilimlerinin saatleri. Hiçbir şey yazmaz.
+     */
+    private static object AccessInfo()
+    {
+        bool? useGroupTimeZone = null;
+        try { useGroupTimeZone = Device.UseGroupTimeZone(); } catch { }
+
+        string unlockGroups = null;
+        try
+        {
+            string read = "";
+            if (Device.GetUnlockGroups(MachineNumber, ref read)) unlockGroups = Normalize(read);
+        }
+        catch
+        {
+        }
+
+        var combinations = new List<object>();
+        for (int comb = 1; comb <= 10; comb++)
+        {
+            try
+            {
+                int g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0;
+                if (!Device.SSR_GetUnLockGroup(MachineNumber, comb, ref g1, ref g2, ref g3, ref g4, ref g5)) continue;
+                if (g1 == 0 && g2 == 0 && g3 == 0 && g4 == 0 && g5 == 0) continue;
+                combinations.Add(new { combination = comb, groups = new[] { g1, g2, g3, g4, g5 } });
+            }
+            catch
+            {
+                break;
+            }
+        }
+
+        var groups = new List<object>();
+        for (int index = 1; index <= 10; index++)
+        {
+            try
+            {
+                string read = "";
+                if (Device.GetGroupTZStr(MachineNumber, index, ref read)) groups.Add(new { group = index, tzs = Normalize(read) });
+            }
+            catch
+            {
+                break;
+            }
+        }
+
+        var timeZones = new List<object>();
+        for (int index = 1; index <= 10; index++)
+        {
+            try
+            {
+                string read = "";
+                if (Device.GetTZInfo(MachineNumber, index, ref read)) timeZones.Add(new { index = index, value = Normalize(read) });
+            }
+            catch
+            {
+                break;
+            }
+        }
+
+        return new
+        {
+            useGroupTimeZone = useGroupTimeZone,
+            unlockGroups = unlockGroups,
+            unlockCombinations = combinations,
+            groups = groups,
+            timeZones = timeZones,
+            error = LastError()
+        };
     }
 
     private static int LastError()
@@ -461,6 +582,13 @@ internal static class ZkemkeeperBridge
         {
         }
         return errorCode;
+    }
+
+    private static int? OptionalInt(Dictionary<string, object> command, string key)
+    {
+        string text = Normalize(Text(command, key));
+        int value;
+        return text != null && Int32.TryParse(text, out value) ? (int?)value : null;
     }
 
     private static string Text(Dictionary<string, object> command, string key)

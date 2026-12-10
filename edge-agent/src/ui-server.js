@@ -14,6 +14,7 @@
  *   GET  /api/devices/:gateId/users/:userId  → tek kullanıcı + agent'ın bildiği bitiş günü
  *   PUT  /api/devices/:gateId/users/:userId  → yaz {name, card, validEnd, enabled}
  *   DELETE /api/devices/:gateId/users/:userId → sil
+ *   GET  /api/devices/:gateId/access         → kapı açma kuralları (grup / zaman dilimi), yalnızca okur
  *
  * Başka bir web sitesinin tarayıcı üzerinden bu uçlara istek atmasını engellemek için
  * Host başlığı localhost olmalı, değiştiren istekler JSON olmalı ve Origin (varsa) aynı olmalı.
@@ -69,6 +70,8 @@ function createUiServer({ port = 47800, host = '127.0.0.1', logger, getStatus, p
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/logs/stream') return stream(req, res, logger);
+      const access = /^\/api\/devices\/([^/]+)\/access$/.exec(url.pathname);
+      if (access && deviceUsers && req.method === 'GET') return send(res, 200, await deviceUsers(decodeURIComponent(access[1]), 'access'));
       const users = /^\/api\/devices\/([^/]+)\/users(?:\/([^/]+))?$/.exec(url.pathname);
       if (users && deviceUsers) {
         const gateId = decodeURIComponent(users[1]);
