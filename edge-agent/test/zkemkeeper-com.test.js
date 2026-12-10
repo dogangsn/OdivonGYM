@@ -116,6 +116,10 @@ function fakeBridge(users = new Map()) {
         if (cmd.cmd === 'getUser') data = { found: Boolean(u), user: u ?? null };
         else if (cmd.cmd === 'setUser') {
           const next = { enrollNumber: cmd.enrollNumber, name: cmd.name, card: cmd.card ?? u?.card ?? null, enabled: cmd.enabled, privilege: 0 };
+          if (u && 'group' in u) Object.assign(next, { group: u.group, tzs: u.tzs });
+          if (cmd.group !== undefined) next.group = bridge.ignoresGroup ? next.group : cmd.group;
+          if (cmd.tzs !== undefined) next.tzs = cmd.tzs;
+          bridge.commands.push(cmd);
           users.set(cmd.enrollNumber, next);
           data = { user: next };
         } else if (cmd.cmd === 'enableUser') {
@@ -125,6 +129,7 @@ function fakeBridge(users = new Map()) {
           users.delete(cmd.enrollNumber);
           data = { deleted: true };
         } else if (cmd.cmd === 'listUsers') data = { users: [...users.values()] };
+        else if (cmd.cmd === 'accessInfo') data = { unlockGroups: '2', groups: [{ group: 2, tzs: '0001' }] };
         out({ type: 'result', id: cmd.id, ok: true, data });
       }
     });
@@ -132,7 +137,8 @@ function fakeBridge(users = new Map()) {
     setImmediate(() => out({ type: 'ready', commands: true }));
     return child;
   };
-  return { spawnImpl, spawned, users };
+  const bridge = { spawnImpl, spawned, users, commands: [], ignoresGroup: false };
+  return bridge;
 }
 
 test('ZK köprüsü üyeyi yazar, geri okur; yetki kapatma silmez, pasif yapar', async () => {
@@ -184,4 +190,33 @@ test('köprü kapanınca bekleyen komut geçici hatayla biter', async () => {
   await new Promise((r) => setImmediate(r));
   child.emit('exit', 5);
   await assert.rejects(pending, (err) => err.transient === true);
+});
+
+test('ayarlı erişim grubu ve zaman dilimi her yazılan üyeye uygulanır ve geri okunarak doğrulanır', async () => {
+  const users = new Map([['4806', { enrollNumber: '4806', name: 'ESKI UYE', card: '1', enabled: true, group: 1, tzs: '0000' }]]);
+  const bridge = fakeBridge(users);
+  const adapter = createZkemkeeperComAdapter({ host: '192.168.1.202' }, { userGroup: '2', userTzs: ' 0001000000000000 ' }, { spawnImpl: bridge.spawnImpl });
+  assert.deepEqual(await adapter.applyUser({ userId: '15592', name: 'Doğan Güneş', card: '6248404', enabled: true }), { verified: true });
+  assert.equal(users.get('15592').group, 2);
+  assert.equal(users.get('15592').tzs, '0001000000000000');
+  assert.deepEqual(await adapter.applyUser({ userId: '4806', enabled: true, name: 'ESKI UYE' }), { verified: true });
+  assert.equal(users.get('4806').group, 2);
+
+  bridge.ignoresGroup = true;
+  users.get('4806').group = 1;
+  const res = await adapter.applyUser({ userId: '4806', enabled: true, name: 'ESKI UYE' });
+  assert.equal(res.verified, false);
+  assert.match(res.detail, /grup 1 ≠ 2/);
+
+  assert.deepEqual(await adapter.accessInfo(), { unlockGroups: '2', groups: [{ group: 2, tzs: '0001' }] });
+  adapter.close();
+});
+
+test('grup ayarı yoksa köprüye grup / zaman dilimi gönderilmez (cihazdaki değere dokunulmaz)', async () => {
+  const bridge = fakeBridge(new Map());
+  const adapter = createZkemkeeperComAdapter({ host: '192.168.1.202' }, { userGroup: '', userTzs: '' }, { spawnImpl: bridge.spawnImpl });
+  await adapter.applyUser({ userId: '1', name: 'A', enabled: true });
+  assert.equal('group' in bridge.commands[0], false);
+  assert.equal('tzs' in bridge.commands[0], false);
+  adapter.close();
 });
