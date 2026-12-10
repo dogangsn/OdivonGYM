@@ -203,6 +203,9 @@ export class AdminMembersService {
         durationDays: input.durationDays,
         price: input.price,
         notes: input.notes,
+        // The server books the price in the ledger (kasa) with this method; wallet debits the wallet.
+        paymentMethod: input.paymentMethod,
+        recordAccounting: input.recordAccounting,
       }),
     );
     this.refresh();
