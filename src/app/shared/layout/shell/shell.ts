@@ -27,6 +27,7 @@ import { ShortcutService } from '../../../core/services/shortcut.service';
 import { ShortcutManagerModal } from '../../components/shortcut-manager-modal/shortcut-manager-modal';
 import { GuideService } from '../../../core/services/guide.service';
 import { GuideModal } from '../../components/guide-modal/guide-modal';
+import { LiveSupportWidget } from '../../components/live-support-widget/live-support-widget';
 import { DailyCloseReminderService } from '../../../core/services/daily-close-reminder.service';
 import { AppNotification, NotificationCenterService } from '../../../core/services/notification-center.service';
 
@@ -121,6 +122,7 @@ export interface ShellNotification {
     ChangePasswordModal,
     ShortcutManagerModal,
     GuideModal,
+    LiveSupportWidget,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',

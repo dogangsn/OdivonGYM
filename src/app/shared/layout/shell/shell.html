@@ -663,5 +663,10 @@
 
     <!-- KULLANIM KILAVUZU & EKRAN EĞİTİM REHBERİ -->
     <app-guide-modal />
+
+    <!-- ODIVON CANLI DESTEK (yalnızca personel) -->
+    @if (isStaff()) {
+      <app-live-support-widget />
+    }
   </div>
 </div>
